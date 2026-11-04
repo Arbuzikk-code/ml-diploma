@@ -1,0 +1,11 @@
+.vscode/
+data/
+.env
+config.json
+~$*.docx
+~$*.xlsx
+*.tmp
+venv/
+.venv/
+env/
+__pycache__/
