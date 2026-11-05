@@ -1,0 +1,13 @@
+﻿Attack,train,val,test
+Benign,1075152,230390,230391
+DoS attacks-Hulk,208719,44725,44726
+DDOS attack-HOIC,54526,11684,11684
+DoS attacks-GoldenEye,18853,4040,4040
+Infilteration,15760,3377,3377
+DDoS attacks-LOIC-HTTP,11618,2489,2490
+SSH-Bruteforce,10200,2186,2185
+DDOS attack-LOIC-UDP,1475,316,316
+Web attack,1344,288,288
+Bot,325,70,70
+DoS attacks-Slowloris,128,28,27
+FTP-21 failed,24,5,5
