@@ -1,0 +1,8 @@
+﻿Attack,Групп
+Brute Force -Web + DDOS attack-HOIC,1746
+Brute Force -XSS + DDOS attack-HOIC,738
+DDOS attack-HOIC + SQL Injection,338
+Brute Force -Web + Brute Force -XSS,52
+Brute Force -Web + DDOS attack-HOIC + SQL Injection,34
+Brute Force -Web + Brute Force -XSS + DDOS attack-HOIC,20
+Brute Force -Web + SQL Injection,6

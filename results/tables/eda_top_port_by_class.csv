@@ -1,0 +1,16 @@
+﻿Attack,Главный порт,Потоков,"Доля класса, %"
+DDoS attacks-LOIC-HTTP,80,207078,100.0
+DoS attacks-Slowloris,80,9512,100.0
+DDOS attack-HOIC,80,1066881,100.0
+DoS attacks-Hulk,80,432648,100.0
+FTP-BruteForce,21,25933,100.0
+DoS attacks-GoldenEye,80,27723,100.0
+Bot,8080,28033,100.0
+DDOS attack-LOIC-UDP,80,2112,100.0
+DoS attacks-SlowHTTPTest,21,14116,100.0
+SQL Injection,80,432,100.0
+SSH-Bruteforce,22,94949,99.96841407047874
+Brute Force -Web,80,2077,96.92020531964536
+Brute Force -XSS,80,880,94.92988133764833
+Infilteration,53,68108,58.96132902790162
+Benign,53,7548228,49.98268736237049
