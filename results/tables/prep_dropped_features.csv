@@ -3,7 +3,7 @@ FTP_COMMAND_RET_CODE,константа (0 во всех строках)
 L4_SRC_PORT,идентификатор: случайный эфемерный порт
 DNS_QUERY_ID,идентификатор: случайный номер DNS-запроса
 MAX_IP_PKT_LEN,копия LONGEST_FLOW_PKT (совпадение 100 %)
-ICMP_TYPE,"заполнен у 14 % TCP-потоков, доля зависит от класса — артефакт"
+ICMP_TYPE,"у TCP-потоков (14 % в CSE-CIC-2018, 92 % в UNSW-NB15) равен 256 · младший байт RETRANSMITTED_IN_BYTES — ошибка экспортёра"
 ICMP_IPV4_TYPE,"равен ICMP_TYPE // 256, тот же артефакт"
 SRC_TO_DST_SECOND_BYTES,"в 92 % равен IN_BYTES, у потоков > 1 с ошибка счётчика (до 6,6e304)"
 DST_TO_SRC_SECOND_BYTES,"в 95 % равен OUT_BYTES, у потоков > 1 с ошибка счётчика (до 3,1e73)"
