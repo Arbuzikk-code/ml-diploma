@@ -3,9 +3,12 @@
 Порядок шагов (важен, см. раздел 4 ноутбука):
     0. unify_schema    — привести типы столбцов к общему для обоих датасетов формату;
     1. clean_columns   — удалить лишние признаки;
+    1б. fix_udp_loic_labels — исправить разметку: UDP-потоки с меткой LOIC-HTTP относятся к LOIC-UDP (до дедупликации);
     2. merge_classes   — объединить неразличимые по NetFlow классы;
     3. deduplicate     — оставить один вектор на пару «признаки + класс»;
-    4. split_data      — стратифицированное разбиение train / val / test;
+    4. split_data      — групповое разбиение train / val / test: одинаковые векторы основного набора
+                         признаков целиком попадают в одну часть; затем deduplicate(part, features)
+                         сворачивает повторы внутри каждой части уже по признакам модели;
     5. make_linear_preprocessor — log1p, one-hot, StandardScaler (fit только на train).
 
 Те же функции применяются к NF-UNSW-NB15-v2 (scaler при этом берётся из обучения на CSE-CIC-2018).
@@ -100,6 +103,26 @@ def clean_columns(df):
 
 
 # ---------------------------------------------------------------------------
+# 1б. Исправление разметки
+# ---------------------------------------------------------------------------
+def fix_udp_loic_labels(df):
+    """UDP-потоки (PROTOCOL = 17) с меткой DDoS attacks-LOIC-HTTP переразмечаются в DDOS attack-LOIC-UDP.
+
+    HTTP работает поверх TCP, а эти потоки — однонаправленный UDP-флуд без ответа (OUT_PKTS = 0, L7_PROTO не
+    определён или 178), по профилю совпадающий с LOIC-UDP (раздел 3.3 ноутбука). В LOIC-HTTP остаётся только TCP.
+    Label не меняется: оба класса — атаки. Шаг выполняется до дедупликации, иначе одинаковые векторы получили бы
+    разные метки и стали ложными противоречиями. Меняет df на месте, возвращает число переразмеченных строк.
+    """
+    if 'DDoS attacks-LOIC-HTTP' not in df['Attack'].cat.categories:
+        return 0
+    if 'DDOS attack-LOIC-UDP' not in df['Attack'].cat.categories:
+        df['Attack'] = df['Attack'].cat.add_categories('DDOS attack-LOIC-UDP')
+    mask = (df['Attack'] == 'DDoS attacks-LOIC-HTTP') & (df['PROTOCOL'] == 17)
+    df.loc[mask, 'Attack'] = 'DDOS attack-LOIC-UDP'
+    return int(mask.sum())
+
+
+# ---------------------------------------------------------------------------
 # 2. Объединение классов
 # ---------------------------------------------------------------------------
 CLASS_MERGE = {
@@ -111,8 +134,13 @@ CLASS_MERGE = {
     'FTP-BruteForce': 'FTP-21 failed',
     'DoS attacks-SlowHTTPTest': 'FTP-21 failed',
 }
-# В многоклассовой задаче не участвуют (мало уникальных векторов), в бинарной остаются
-MULTICLASS_EXCLUDE = ['FTP-21 failed']
+# Классы, исключённые из обучения и основной оценки целиком (решение разделов 6.6–6.7): разметка Infilteration
+# в CSE-CIC-2018 не отражает содержание потока, независимого критерия для её исправления нет. Метки не меняются и
+# строки не чистятся по признакам: класс убирается из train / val / test готового разбиения (main_mask),
+# чтобы сравнение «с классом» и «без него» шло на тех же строках. Одно место для флага: разделы 7–10 берут его отсюда.
+EXCLUDED_CLASSES = ['Infilteration']
+# В многоклассовой задаче не участвуют: FTP-21 failed (мало уникальных векторов, в бинарной остаётся) и исключённые классы
+MULTICLASS_EXCLUDE = ['FTP-21 failed', *EXCLUDED_CLASSES]
 
 
 def merge_classes(df, mapping=CLASS_MERGE):
@@ -130,7 +158,20 @@ def multiclass_mask(df):
     return ~df['Attack'].isin(MULTICLASS_EXCLUDE)
 
 
-# Общие категории атак для кросс-датасетной проверки (раздел 8.1). Названия классов в датасетах не совпадают;
+def main_mask(df, excluded=None):
+    """Строки основной постановки: без классов из EXCLUDED_CLASSES (бинарная задача, разделы 6.7–10)."""
+    return ~df['Attack'].isin(EXCLUDED_CLASSES if excluded is None else excluded)
+
+
+def refresh_conflict(df, features):
+    """Пересчитывает столбец conflict после удаления классов: вектор, остававшийся в конфликте только с исключённым
+    классом, конфликтным больше не считается. Строки не сворачиваются: пара «вектор + Attack» остаётся прежней."""
+    out = df.copy()
+    out['conflict'] = pd.Series(row_hash(out, features)).duplicated(keep=False).to_numpy()
+    return out
+
+
+# Общие категории атак для кросс-датасетной проверки (раздел 9). Названия классов в датасетах не совпадают;
 # в общую категорию сведены только классы с похожим механизмом атаки, остальные остаются уникальными.
 ATTACK_CATEGORY = {
     # NF-CSE-CIC-IDS2018-v2 (исходные названия и названия после merge_classes)
@@ -167,31 +208,55 @@ def feature_columns(df):
     return [c for c in df.columns if c not in TARGETS + SERVICE_COLUMNS]
 
 
+def l7_family(l7):
+    """Семейство прикладного протокола: без сервиса после точки, разновидности HTTP → HTTP. Метка не используется.
+    L7_PROTO = «основной протокол.приложение» (например, 5.126): целая часть — протокол nDPI, дробная — сервис
+    поверх него. HTTP_Connect (130) и HTTP_Proxy (131) считаются HTTP (7)."""
+    master = pd.Series(np.floor(np.asarray(l7, dtype='float64')).astype('int16'), index=l7.index)
+    return master.replace({130: 7, 131: 7}).astype('int16')
+
+
+# Округление, которое model_frame применяет к признакам: хэш считается по тем же значениям, что видит модель
+ROUND_DECIMALS = {'L7_PROTO': 3}          # неточность float32
+
+
 def row_hash(frame, columns):
-    """64-битный хэш строки по выбранным столбцам (df.duplicated() по всем столбцам требует гигабайты памяти)."""
+    """64-битный хэш строки по выбранным столбцам (df.duplicated() по всем столбцам требует гигабайты памяти).
+
+    Значения округляются так же, как в model_frame, поэтому одинаковые для модели векторы получают один хэш.
+    """
     hashes = np.zeros(len(frame), dtype=np.uint64)
     for column in columns:
-        hashes = hashes * np.uint64(1_000_003) + hash_array(frame[column].to_numpy(), categorize=False)
+        values = frame[column].to_numpy()
+        if column in ROUND_DECIMALS:
+            values = values.astype('float64').round(ROUND_DECIMALS[column])
+        hashes = hashes * np.uint64(1_000_003) + hash_array(values, categorize=False)
     return hashes
 
 
-def deduplicate(df):
+def deduplicate(df, features=None):
     """Оставляет одну строку на пару «вектор признаков + Attack».
+
+    features — по каким признакам сравнивать векторы (по умолчанию все признаки df). Если задан,
+    в результате остаются только эти признаки, Label, Attack и служебные столбцы: остальные признаки
+    внутри свёрнутой группы могут различаться, и значение первой строки ничего бы не значило.
 
     Добавляет столбцы:
       n        — сколько исходных строк свёрнуто в эту (для sample_weight; если n уже есть, суммируется);
       conflict — тот же вектор встречается и в другом классе (по NetFlow классы неотличимы).
-    Повторный вызов безопасен: нужен после merge_classes, чтобы свернуть векторы объединённых классов.
+    Повторный вызов безопасен: нужен после merge_classes, чтобы свернуть векторы объединённых классов,
+    и после split_data, чтобы свернуть повторы внутри части по признакам конкретного набора.
     """
+    features = feature_columns(df) if features is None else list(features)
     keys = pd.DataFrame({
-        'h': row_hash(df, feature_columns(df)),
+        'h': row_hash(df, features),
         'a': df['Attack'].cat.codes.to_numpy(),
         'w': df['n'].to_numpy() if 'n' in df.columns else np.ones(len(df), dtype='int64'),
     })
     keys['n'] = keys.groupby(['h', 'a'])['w'].transform('sum')
     keep = ~keys.duplicated(['h', 'a']).to_numpy()
 
-    out = df.loc[keep].drop(columns=[c for c in SERVICE_COLUMNS if c in df.columns]).copy()
+    out = df.loc[keep, features + [c for c in TARGETS if c in df.columns]].copy()
     kept = keys.loc[keep]
     out['n'] = kept['n'].to_numpy().astype('int32')
     out['conflict'] = kept.duplicated('h', keep=False).to_numpy()
@@ -217,24 +282,56 @@ def conflict_summary(df):
     }, dtype=object)          # object: счётчики остаются целыми, а не float
 
 
-def preprocess(df):
-    """Шаги 0–3 целиком: для нового датасета (например, NF-UNSW-NB15-v2)."""
+def preprocess(df, features=None):
+    """Шаги 0–3 целиком: для нового датасета (например, NF-UNSW-NB15-v2).
+    features — свернуть повторы сразу по набору признаков модели (см. deduplicate)."""
     df = unify_schema(df)
     df = clean_columns(df)
+    fix_udp_loic_labels(df)
     df = merge_classes(df)
-    return deduplicate(df)
+    return deduplicate(df, features)
 
 
 # ---------------------------------------------------------------------------
 # 4. Разбиение
 # ---------------------------------------------------------------------------
-def split_data(df, random_state=RANDOM_STATE):
-    """Стратифицированное разбиение по Attack: train / val / test = 70 / 15 / 15."""
-    positions = np.arange(len(df))
-    y = df['Attack'].cat.codes.to_numpy()
-    train, rest = train_test_split(positions, test_size=0.30, stratify=y, random_state=random_state)
-    val, test = train_test_split(rest, test_size=0.50, stratify=y[rest], random_state=random_state)
-    return tuple(df.iloc[np.sort(p)].reset_index(drop=True) for p in (train, val, test))
+def _stratum(codes, min_groups):
+    """Классы, у которых меньше min_groups групп, объединяются в один (-1): иначе стратификация невозможна."""
+    values, counts = np.unique(codes, return_counts=True)
+    codes = np.where(np.isin(codes, values[counts < min_groups]), -1, codes)
+    if (codes == -1).sum() == 1:               # одна редкая группа — отдаём её самому частому классу
+        codes[codes == -1] = values[counts.argmax()]
+    return codes
+
+
+def split_data(df, group_by, val_size=0.15, test_size=0.15, min_groups=10, random_state=RANDOM_STATE):
+    """Групповое разбиение train / val / test = 70 / 15 / 15 (по числу групп).
+
+    Группа — все строки с одинаковым вектором по признакам group_by, в том числе с разными Attack.
+    Группа целиком попадает в одну часть, поэтому один и тот же вектор не может оказаться и в train,
+    и в val / test. Группировать нужно по самому узкому набору признаков, на котором учатся модели:
+    строки, совпадающие в более широком наборе (например, + L4_DST_PORT), совпадают и в узком,
+    значит одно разбиение годится для всех наборов.
+
+    Стратификация — по Attack группы (класс строки с наибольшим n). Строки внутри частей не сворачиваются:
+    это делает deduplicate(part, features) для конкретного набора признаков.
+    """
+    h = row_hash(df, group_by)
+    order = np.argsort(-df['n'].to_numpy(), kind='stable') if 'n' in df.columns else np.arange(len(df))
+    groups = pd.DataFrame({'h': h[order], 'a': df['Attack'].cat.codes.to_numpy()[order]}).drop_duplicates('h')
+    keys, strata = groups['h'].to_numpy(), groups['a'].to_numpy()
+
+    positions = np.arange(len(keys))
+    train, rest = train_test_split(positions, test_size=val_size + test_size,
+                                   stratify=_stratum(strata, min_groups), random_state=random_state)
+    val, test = train_test_split(rest, test_size=test_size / (val_size + test_size),
+                                 stratify=_stratum(strata[rest], min_groups), random_state=random_state)
+    group_part = np.zeros(len(keys), dtype='int8')
+    group_part[val], group_part[test] = 1, 2
+
+    sorter = np.argsort(keys)
+    row_part = group_part[sorter[np.searchsorted(keys, h, sorter=sorter)]]
+    return tuple(df.iloc[np.flatnonzero(row_part == k)].reset_index(drop=True) for k in range(3))
 
 
 # ---------------------------------------------------------------------------
@@ -246,7 +343,25 @@ STAND_SPECIFIC = {
     'L4_DST_PORT': 'почти однозначно задаёт класс (Bot — 8080, SSH — 22, FTP — 21)',
     'MIN_TTL': 'ноль = «не записано» (только потоки из 1 пакета), значения — отпечаток машин стенда',
     'MAX_TTL': 'значения TTL — отпечаток атакующих машин стенда',
+    'TCP_WIN_MAX_IN': 'окно TCP задаёт ОС атакующей машины стенда (HOIC — 65 535, Hulk / GoldenEye / SSH — 26 883)',
+    'TCP_WIN_MAX_OUT': 'окно TCP задаёт ОС сервера-жертвы стенда: 26 883 у 98–100 % потоков атак, у нормы значения разные',
 }
+# Артефакты, найденные при переносе на NF-UNSW-NB15-v2 (раздел 9). В STAND_SPECIFIC они намеренно не входят:
+# основной набор (27 признаков) и разделы 4–8 остаются прежними; в разделе 9 признаки убираются через select_features(without=...)
+OS_FINGERPRINT = {
+    'MIN_IP_PKT_LEN': 'отпечаток стека TCP/IP ОС: 40 байт (IP 20 + TCP 20) у машин без опции TCP timestamps (Windows, IXIA), '
+                      '52 байта (+12 байт опции) у Linux; на двух стендах направление связи с атакой обратное (раздел 9.2)',
+    'SHORTEST_FLOW_PKT': 'то же самое: длина самого короткого пакета потока определяется опциями TCP стека ОС (раздел 9.2)',
+}
+CAPTURE_ARTIFACTS_UNSW = {
+    'RETRANSMITTED_IN_BYTES': 'в UNSW-NB15 повторные передачи есть у 99,7 % TCP-потоков длиннее 2 пакетов (и у нормы, и у атак): '
+                              'вероятно, дублирование пакетов при захвате (раздел 9.2)',
+    'RETRANSMITTED_IN_PKTS': 'тот же артефакт захвата',
+    'RETRANSMITTED_OUT_BYTES': 'тот же артефакт захвата',
+    'RETRANSMITTED_OUT_PKTS': 'тот же артефакт захвата',
+}
+TTL_FEATURES = ['MIN_TTL', 'MAX_TTL']
+WINDOW_FEATURES = ['TCP_WIN_MAX_IN', 'TCP_WIN_MAX_OUT']
 # Группы для моделей, чувствительных к масштабу (LR, Linear SVM, MLP)
 LOG_FEATURES = [
     'IN_BYTES', 'OUT_BYTES', 'IN_PKTS', 'OUT_PKTS',
@@ -264,13 +379,17 @@ ONE_HOT_FEATURES = ['PROTOCOL', 'L7_PROTO', 'TCP_FLAGS', 'CLIENT_TCP_FLAGS', 'SE
                     'DNS_QUERY_TYPE', 'L4_DST_PORT']
 
 
-def select_features(df, with_port=False, with_ttl=False):
-    """Список признаков модели. Основной набор — без L4_DST_PORT, MIN_TTL и MAX_TTL."""
-    excluded = set(STAND_SPECIFIC)
+def select_features(df, with_port=False, with_ttl=False, with_window=False, without=()):
+    """Список признаков модели. Основной набор — без L4_DST_PORT, TTL (MIN_TTL, MAX_TTL) и окна TCP
+    (TCP_WIN_MAX_IN, TCP_WIN_MAX_OUT). without — признаки, которые нужно убрать дополнительно
+    (например, OS_FINGERPRINT); по умолчанию ничего не меняется."""
+    excluded = set(STAND_SPECIFIC) | set(without)
     if with_port:
         excluded.discard('L4_DST_PORT')
     if with_ttl:
-        excluded -= {'MIN_TTL', 'MAX_TTL'}
+        excluded -= set(TTL_FEATURES)
+    if with_window:
+        excluded -= set(WINDOW_FEATURES)
     return [c for c in feature_columns(df) if c not in excluded]
 
 
@@ -278,7 +397,7 @@ def model_frame(df, features):
     """Матрица признаков для моделей: L7_PROTO округляется до 3 знаков (неточность float32)."""
     X = df[features].copy()
     if 'L7_PROTO' in X.columns:
-        X['L7_PROTO'] = X['L7_PROTO'].astype('float64').round(3)
+        X['L7_PROTO'] = X['L7_PROTO'].astype('float64').round(ROUND_DECIMALS['L7_PROTO'])
     return X
 
 

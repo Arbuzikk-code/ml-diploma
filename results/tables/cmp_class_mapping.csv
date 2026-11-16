@@ -1,4 +1,4 @@
 ﻿Общая категория,CSE-CIC-2018,UNSW-NB15
-DoS,"DoS attacks-Hulk (298,170), DDOS attack-HOIC (77,894), DoS attacks-GoldenEye (26,933), DDoS attacks-LOIC-HTTP (16,597), DDOS attack-LOIC-UDP (2,107), DoS attacks-Slowloris (183)","DoS (3,656)"
+DoS,"DoS attacks-Hulk (298,170), DDOS attack-HOIC (77,894), DoS attacks-GoldenEye (26,933), DDOS attack-LOIC-UDP (18,257), DDoS attacks-LOIC-HTTP (447), DoS attacks-Slowloris (183)","DoS (3,656)"
 Exploit,"Brute Force -Web (1,327), Brute Force -XSS (750), SQL Injection (318)","Exploits (23,358)"
 Bot / Backdoor,Bot (465),Backdoor (586)

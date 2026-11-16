@@ -13,42 +13,42 @@ Backdoor + Exploits + Reconnaissance,12
 DoS + Exploits + Generic,9
 Analysis + Generic,8
 Fuzzers + Generic,7
-Generic + Reconnaissance,6
-DoS + Reconnaissance,6
-Exploits + Generic + Reconnaissance,6
 Backdoor + Exploits,6
+Generic + Reconnaissance,6
+Exploits + Generic + Reconnaissance,6
+DoS + Reconnaissance,6
 Analysis + DoS,6
 Exploits + Fuzzers + Reconnaissance,5
 Backdoor + DoS + Exploits + Reconnaissance,4
 Fuzzers + Reconnaissance,4
+Backdoor + Generic,3
+Analysis + Fuzzers,3
 DoS + Fuzzers,3
 Exploits + Fuzzers + Generic,3
-Analysis + Fuzzers,3
-Backdoor + Generic,3
 DoS + Exploits + Fuzzers,3
+Benign + Exploits,2
 DoS + Exploits + Worms,2
-DoS + Exploits + Fuzzers + Reconnaissance,2
-Reconnaissance + Worms,2
 Analysis + DoS + Exploits + Fuzzers + Generic + Reconnaissance,2
-DoS + Exploits + Generic + Reconnaissance,2
 Benign + DoS,2
+Reconnaissance + Worms,2
+DoS + Exploits + Fuzzers + Reconnaissance,2
+DoS + Exploits + Generic + Reconnaissance,2
+DoS + Exploits + Reconnaissance + Worms,2
 Backdoor + Exploits + Fuzzers + Reconnaissance,2
 Analysis + Backdoor + DoS + Exploits + Fuzzers,2
-DoS + Exploits + Reconnaissance + Worms,2
-Benign + Exploits,2
-Benign + Reconnaissance,1
-DoS + Fuzzers + Reconnaissance,1
 Fuzzers + Generic + Reconnaissance,1
-DoS + Generic + Reconnaissance,1
-Backdoor + Benign + DoS + Exploits + Fuzzers + Generic + Reconnaissance,1
-Backdoor + Exploits + Fuzzers,1
 Generic + Worms,1
-Backdoor + Reconnaissance,1
-Backdoor + DoS + Exploits,1
-Analysis + Backdoor + Benign + DoS + Exploits + Fuzzers + Generic + Reconnaissance,1
+DoS + Fuzzers + Reconnaissance,1
+Backdoor + Exploits + Fuzzers,1
+DoS + Generic + Reconnaissance,1
+Benign + Reconnaissance,1
+Backdoor + Benign + DoS + Exploits + Fuzzers + Generic + Reconnaissance,1
 Analysis + Reconnaissance,1
-Exploits + Generic + Reconnaissance + Worms,1
+Analysis + Backdoor + Benign + DoS + Exploits + Fuzzers + Generic + Reconnaissance,1
+Backdoor + DoS + Exploits,1
 Analysis + DoS + Exploits,1
+Backdoor + Reconnaissance,1
+Exploits + Generic + Reconnaissance + Worms,1
 DoS + Fuzzers + Generic + Reconnaissance,1
 DoS + Fuzzers + Generic,1
 DoS + Worms,1
