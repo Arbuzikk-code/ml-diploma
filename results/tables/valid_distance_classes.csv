@@ -1,0 +1,11 @@
+﻿Класс атаки,Q1 (ближайшие),Q2,Q3,Q4 (дальние),5 % самых далёких
+DoS attacks-Hulk,17888,19093,7051,692,10
+DDOS attack-HOIC,887,6215,2858,290,2
+DoS attacks-GoldenEye,306,1182,1559,993,57
+DDOS attack-LOIC-UDP,748,1357,600,34,2
+SSH-Bruteforce,415,1596,156,19,4
+Web attack,44,216,27,8,5
+Bot,0,21,31,17,6
+DDoS attacks-LOIC-HTTP,6,12,23,8,0
+DoS attacks-Slowloris,0,1,9,17,4
+FTP-21 failed,0,0,3,2,0

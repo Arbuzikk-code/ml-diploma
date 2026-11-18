@@ -11,3 +11,4 @@ env/
 __pycache__/
 results/models
 backups
+models/

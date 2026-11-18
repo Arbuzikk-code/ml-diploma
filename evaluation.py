@@ -11,11 +11,11 @@ Evaluator хранит train / val и журнал результатов:
 """
 import re
 import time
-from dataclasses import dataclass
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from cache import data_fingerprint
 from sklearn.metrics import (accuracy_score, average_precision_score, confusion_matrix, f1_score,
                              precision_recall_curve, precision_score, recall_score, roc_auc_score)
 
@@ -69,34 +69,51 @@ def short_params(model):
     return re.sub(r'\s+', ' ', repr(model))
 
 
-@dataclass
 class Result:
-    record: dict          # строка журнала: метрики, время, описание эксперимента
-    y_pred: np.ndarray
-    y_score: np.ndarray | None
-    model: object
+    """Строка журнала и предсказания модели. Модель может загружаться лениво (кеш моделей): гигабайтный Random Forest
+    не читается с диска, пока к ней не обратились."""
+
+    def __init__(self, record, y_pred, y_score, model=None, loader=None):
+        self.record = record          # строка журнала: метрики, время, описание эксперимента
+        self.y_pred = y_pred
+        self.y_score = y_score
+        self._model, self._loader = model, loader
+
+    @property
+    def model(self):
+        if self._model is None and self._loader is not None:
+            self._model = self._loader()
+        return self._model
+
+    @model.setter
+    def model(self, value):
+        self._model, self._loader = value, None
 
 
 class Evaluator:
     """Обучает модели на одном train, проверяет на одном val и копит результаты для сравнения."""
 
-    def __init__(self, X_train, y_train, X_val, y_val, attack_val, split_name='validation'):
+    def __init__(self, X_train, y_train, X_val, y_val, attack_val, split_name='validation', cache=None):
+        self.cache = cache                        # cache.ModelCache: модели и предсказания хранятся на диске; None — без кеша
         self.X_train, self.y_train = X_train, np.asarray(y_train)
         self.X_val, self.y_val = X_val, np.asarray(y_val)
         self.attack_val = pd.Series(np.asarray(attack_val, dtype=str), name='Attack')
         self.split_name = split_name          # подпись выборки на графиках: validation или test
         self.results = {}
 
-    def evaluate(self, model, name, X_train=None, X_val=None, fit_params=None, train_metrics=True, **info):
+    def evaluate(self, model, name, X_train=None, X_val=None, fit_params=None, train_metrics=True, cache_model=True, **info):
         """Обучает model, считает метрики на val. Возвращает строку результата (pd.Series).
 
         X_train / X_val — другое представление тех же строк (например, после log1p и one-hot для линейных моделей).
         info — описание эксперимента для журнала: Признаки, Балансировка и т. п.
         train_metrics=False — не считать F1 на train (для медленных моделей).
+        cache_model=False — с кешем: модель на диск не сохраняется (хранятся только предсказания и замеры).
         """
         X_train = self.X_train if X_train is None else X_train
         X_val = self.X_val if X_val is None else X_val
         assert X_train.shape[0] == len(self.y_train) and X_val.shape[0] == len(self.y_val), 'строки X и y не совпадают'
+        if self.cache is not None:
+            return self._evaluate_cached(model, name, X_train, X_val, fit_params, train_metrics, cache_model, info)
 
         start = time.perf_counter()
         model.fit(X_train, self.y_train, **(fit_params or {}))
@@ -110,16 +127,69 @@ class Evaluator:
         train_f1 = f1_score(self.y_train, model.predict(X_train), zero_division=0) if train_metrics else np.nan
         return self._record(model, name, y_pred, y_score, train_time, predict_time, train_f1, info)
 
+    def _evaluate_cached(self, model, name, X_train, X_val, fit_params, train_metrics, cache_model, info):
+        parts = {'kind': 'evaluate', 'model': short_params(model), 'fit_params': repr(sorted((fit_params or {}).items())),
+                 'train': data_fingerprint(X_train, self.y_train)}
+        entry = self.cache.entry(parts, name)
+        tag = 'pred_' + data_fingerprint(X_val)[:12]
+        meta = entry.meta
+        if (self.cache.is_hit(entry, need_model=False) and entry.arrays_path(tag).exists() and tag in meta['predict']
+                and (not train_metrics or 'train_f1' in meta)):
+            y_pred, y_score = self._load_predictions(entry, tag)
+            train_f1 = meta['train_f1'] if train_metrics else np.nan
+            return self._record(None, name, y_pred, y_score, meta['fit_seconds'], meta['predict'][tag], train_f1, info,
+                                params=meta['params'], loader=entry.load_model if entry.model_path.exists() else None)
+
+        def fit():
+            model.fit(X_train, self.y_train, **(fit_params or {}))
+            return model
+        fitted, train_time = self.cache.fit(parts, fit, name, store_model=cache_model)
+        if fitted is None:                          # метаданные есть, а модели нет (cache_model=False): обучаем снова
+            fitted = fit()
+        start = time.perf_counter()
+        y_pred = np.asarray(fitted.predict(X_val))
+        predict_time = time.perf_counter() - start
+        y_score = attack_scores(fitted, X_val)
+        train_f1 = f1_score(self.y_train, fitted.predict(X_train), zero_division=0) if train_metrics else np.nan
+        self._save_predictions(entry, tag, y_pred, y_score, predict_time, **({'train_f1': train_f1} if train_metrics else {}))
+        return self._record(fitted, name, y_pred, y_score, train_time, predict_time, train_f1, info)
+
+    def _load_predictions(self, entry, tag):
+        with np.load(entry.arrays_path(tag), allow_pickle=False) as data:
+            return data['y_pred'], (data['y_score'] if 'y_score' in data.files else None)
+
+    def _save_predictions(self, entry, tag, y_pred, y_score, predict_time, **meta_fields):
+        arrays = {'y_pred': y_pred} if y_score is None else {'y_pred': y_pred, 'y_score': y_score}
+        np.savez(entry.arrays_path(tag), **arrays)
+        meta = entry.meta
+        meta['predict'][tag] = predict_time
+        meta.update(meta_fields)
+        entry.write_meta(meta)
+
     def score(self, model, name, X_val=None, train_time=np.nan, **info):
         """Оценивает уже обученную модель без повторного обучения (например, финальный замер на test)."""
         X_val = self.X_val if X_val is None else X_val
         assert X_val.shape[0] == len(self.y_val), 'строки X и y не совпадают'
+        entry = self.cache.entry_for(model) if self.cache is not None else None
+        if entry is not None and entry.meta is not None:
+            tag = 'pred_' + data_fingerprint(X_val)[:12]
+            meta = entry.meta
+            if entry.arrays_path(tag).exists() and tag in meta['predict']:
+                y_pred, y_score = self._load_predictions(entry, tag)
+                return self._record(model, name, y_pred, y_score, train_time, meta['predict'][tag], np.nan, info,
+                                    params=meta['params'], loader=(lambda: model))
+            start = time.perf_counter()
+            y_pred = np.asarray(model.predict(X_val))
+            predict_time = time.perf_counter() - start
+            y_score = attack_scores(model, X_val)
+            self._save_predictions(entry, tag, y_pred, y_score, predict_time)
+            return self._record(model, name, y_pred, y_score, train_time, predict_time, np.nan, info)
         start = time.perf_counter()
         y_pred = np.asarray(model.predict(X_val))
         predict_time = time.perf_counter() - start
         return self._record(model, name, y_pred, attack_scores(model, X_val), train_time, predict_time, np.nan, info)
 
-    def _record(self, model, name, y_pred, y_score, train_time, predict_time, train_f1, info):
+    def _record(self, model, name, y_pred, y_score, train_time, predict_time, train_f1, info, params=None, loader=None):
         metrics = binary_metrics(self.y_val, y_pred, y_score)
         metrics['F1 (train)'] = train_f1
         record = {
@@ -129,9 +199,9 @@ class Evaluator:
             'Предсказание на 100 тыс., с': predict_time / len(self.y_val) * TIME_UNIT,
             'Задача': 'бинарная',
             **info,
-            'Параметры': short_params(model),
+            'Параметры': params if params is not None else short_params(model),
         }
-        self.results[name] = Result(record, y_pred, y_score, model)
+        self.results[name] = Result(record, y_pred, y_score, model, loader)
         return pd.Series(record)
 
     # ----------------------------------------------------------------- таблицы
