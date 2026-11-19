@@ -131,6 +131,20 @@ def model_specs(random_state=RANDOM_STATE):
     }
 
 
+def multiclass_specs(random_state=RANDOM_STATE, stabilize_lgbm=True):
+    """Те же шесть алгоритмов для многоклассовой задачи (раздел 7): фабрики и пространства поиска как в model_specs(), кроме LightGBM.
+
+    Все шесть работают с несколькими классами без изменений: логистическая регрессия — мультиномиальная, LinearSVC — «один против
+    остальных», LightGBM строит по дереву на класс на каждой итерации (поэтому обучается заметно медленнее бинарного).
+    stabilize_lgbm=True (по умолчанию) меняет пространство LightGBM из-за расхождения, найденного в 7.2: в softmax-потере листья с
+    крошечной суммой гессианов при reg_lambda ≈ 0 дают значения до 1e7. Добавлен min_child_weight (0,001–10), нижняя граница
+    reg_lambda поднята с 0,001 до 0,1. Бинарное пространство model_specs() не меняется."""
+    specs = model_specs(random_state)
+    if stabilize_lgbm:
+        specs['LightGBM'].space = {**specs['LightGBM'].space, 'min_child_weight': loguniform(1e-3, 10), 'reg_lambda': loguniform(0.1, 10)}
+    return specs
+
+
 # ---------------------------------------------------------------------------
 # Подвыборки и балансировка
 # ---------------------------------------------------------------------------
@@ -146,6 +160,18 @@ def stratified_rows(strata, size, random_state=RANDOM_STATE):
         return positions
     rows, _ = train_test_split(positions, train_size=size, stratify=np.asarray(strata), random_state=random_state)
     return np.sort(rows)
+
+
+def capped_rows(strata, cap_per_class, random_state=RANDOM_STATE):
+    """Позиции подвыборки для многоклассового подбора: все строки классов, у которых их не больше cap_per_class,
+    и случайные cap_per_class строк остальных. Стратификация по доле оставила бы у редких классов десятки строк."""
+    strata = np.asarray(strata)
+    rng = np.random.default_rng(random_state)
+    parts = []
+    for cls in np.unique(strata):
+        rows = np.flatnonzero(strata == cls)
+        parts.append(rows if len(rows) <= cap_per_class else rng.choice(rows, size=cap_per_class, replace=False))
+    return np.sort(np.concatenate(parts))
 
 
 def undersample_rows(y, ratio=1.0, random_state=RANDOM_STATE):
@@ -171,11 +197,13 @@ def _plain(value):
 
 
 def random_search(spec, X_train, y_train, X_val, y_val, strata=None, n_iter=None, sample_size=None,
-                  scoring='F1', random_state=RANDOM_STATE, cache=None, refresh=False):
+                  scoring='F1', random_state=RANDOM_STATE, cache=None, refresh=False, scorer=None, sort_by=None, sample_rows=None):
     """Случайный поиск: каждая настройка обучается на подвыборке train и оценивается на всём validation.
 
     Возвращает (trials, best_params): таблицу попыток, отсортированную по scoring, и лучшие параметры.
     cache — CSV с попытками: если файл есть и refresh=False, подбор не повторяется (полный перебор долгий).
+    scorer(y_true, y_pred) -> dict метрик и sort_by (список столбцов, по убыванию) — для других задач, например многоклассовой:
+    без них считаются бинарные метрики. sample_rows — готовые позиции подвыборки train (вместо стратифицированной).
     """
     if cache is not None and Path(cache).exists() and not refresh:
         trials = pd.read_csv(cache, encoding='utf-8-sig')
@@ -184,7 +212,8 @@ def random_search(spec, X_train, y_train, X_val, y_val, strata=None, n_iter=None
     n_iter = n_iter or spec.n_iter
     sample_size = spec.sample_size if sample_size is None else sample_size
     y_train, y_val = np.asarray(y_train), np.asarray(y_val)
-    rows = stratified_rows(y_train if strata is None else strata, sample_size, random_state)
+    rows = (stratified_rows(y_train if strata is None else strata, sample_size, random_state) if sample_rows is None
+            else np.asarray(sample_rows))
     X_fit, y_fit = take(X_train, rows), y_train[rows]
 
     records = []
@@ -196,12 +225,16 @@ def random_search(spec, X_train, y_train, X_val, y_val, strata=None, n_iter=None
             warnings.simplefilter('ignore', ConvergenceWarning)
             model.fit(X_fit, y_fit)
         fit_time = time.perf_counter() - start
-        metrics = binary_metrics(y_val, model.predict(X_val), attack_scores(model, X_val))
-        records.append({'Попытка': trial, **{m: metrics[m] for m in ['F1', 'Recall', 'Precision', 'FPR', 'PR-AUC']},
-                        'Обучение, с': fit_time, 'Параметры': repr(params)})
+        if scorer is None:
+            metrics = binary_metrics(y_val, model.predict(X_val), attack_scores(model, X_val))
+            records.append({'Попытка': trial, **{m: metrics[m] for m in ['F1', 'Recall', 'Precision', 'FPR', 'PR-AUC']},
+                            'Обучение, с': fit_time, 'Параметры': repr(params)})
+        else:
+            records.append({'Попытка': trial, **scorer(y_val, np.asarray(model.predict(X_val))),
+                            'Обучение, с': fit_time, 'Параметры': repr(params)})
 
     # При равном F1 выше та настройка, что лучше ранжирует (PR-AUC)
-    trials = pd.DataFrame(records).sort_values([scoring, 'PR-AUC'], ascending=False).reset_index(drop=True)
+    trials = pd.DataFrame(records).sort_values(sort_by or [scoring, 'PR-AUC'], ascending=False).reset_index(drop=True)
     trials.insert(1, 'Строк train в подборе', len(rows))
     if cache is not None:
         trials.to_csv(cache, index=False, encoding='utf-8-sig')

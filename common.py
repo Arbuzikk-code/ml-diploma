@@ -249,3 +249,31 @@ def runtime_report(notebook_file, cell_times, nb_start, top_cells=15):
     print('\nВремя по разделам:')
     display(by_section[['Время', 'Ячеек', 'Доля, %']].style.format({'Доля, %': '{:.1f}'}).bar(subset='Доля, %', color='#2a78d6', vmin=0))
     return by_section
+
+
+# ---------------------------------------------------------------------------
+# Многоклассовая задача (раздел 7, ноутбук 03)
+# ---------------------------------------------------------------------------
+def load_multiclass_data(sets=('A',)):
+    """Данные многоклассовой задачи: те же части data/processed, строки только классов задачи (prep.multiclass_mask).
+
+    y — коды классов (индексы в prep.MULTICLASS_CLASSES), w — число потоков в строке (n). Для каждого набора признаков
+    ('A' — основной, 27 признаков; 'B' — без отпечатка ОС, 25) — таблицы признаков, маски разделимых строк (вектор в части
+    встречается только в одном классе; считается внутри многоклассового подмножества части) и линейное представление
+    (препроцессор обучается только на train; test преобразуется отдельно — transform_linear)."""
+    P = load_processed()
+    parts = {name: P[name][prep.multiclass_mask(P[name])].reset_index(drop=True) for name in ('train', 'val', 'test')}
+    prep.assert_multiclass_classes(parts['train'])
+    index = {c: i for i, c in enumerate(prep.MULTICLASS_CLASSES)}
+    y = {name: part['Attack'].astype(str).map(index).to_numpy(dtype='int64') for name, part in parts.items()}
+    w = {name: part['n'].to_numpy('float64') for name, part in parts.items()}
+    feature_sets = {'A': make_feature_sets(P['train_full'])['основной'], 'B': prep.select_features(P['train_full'], without=prep.OS_FINGERPRINT)}
+    views = {}
+    for key in sets:
+        cols = feature_sets[key]
+        X = {name: prep.model_frame(part, cols) for name, part in parts.items()}
+        separable = {name: ~prep.refresh_conflict(part, cols)['conflict'].to_numpy() for name, part in parts.items()}
+        pre = prep.make_linear_preprocessor(cols)
+        linear = {'train': pre.fit_transform(X['train']), 'val': pre.transform(X['val'])}
+        views[key] = SimpleNamespace(features=cols, X=X, separable=separable, linear_pre=pre, X_linear=linear)
+    return SimpleNamespace(P=P, parts=parts, y=y, w=w, views=views, classes=list(prep.MULTICLASS_CLASSES))

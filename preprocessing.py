@@ -412,3 +412,74 @@ def make_linear_preprocessor(features, min_frequency=0.001):
                                  sparse_output=True), [c for c in ONE_HOT_FEATURES if c in features]),
     ]
     return ColumnTransformer([p for p in parts if p[2]], sparse_threshold=1.0)
+
+
+# ---------------------------------------------------------------------------
+# Многоклассовая задача (раздел 7)
+# ---------------------------------------------------------------------------
+# Классы задачи: Benign первым, далее по убыванию числа потоков (сумма n) в train. Порядок задан явно, чтобы код,
+# матрицы и таблицы не зависели от порядка категорий в файле; assert_multiclass_classes сверяет список с данными.
+MULTICLASS_CLASSES = ['Benign', 'DDOS attack-HOIC', 'DoS attacks-Hulk', 'DDoS attacks-LOIC-HTTP', 'SSH-Bruteforce', 'Bot',
+                      'DoS attacks-GoldenEye', 'DDOS attack-LOIC-UDP', 'DoS attacks-Slowloris', 'Web attack']
+MULTICLASS_SHORT = {'Benign': 'Benign', 'DDOS attack-HOIC': 'HOIC', 'DoS attacks-Hulk': 'Hulk', 'DDoS attacks-LOIC-HTTP': 'LOIC-HTTP',
+                    'SSH-Bruteforce': 'SSH-BF', 'Bot': 'Bot', 'DoS attacks-GoldenEye': 'GoldenEye', 'DDOS attack-LOIC-UDP': 'LOIC-UDP',
+                    'DoS attacks-Slowloris': 'Slowloris', 'Web attack': 'Web attack'}
+
+
+def assert_multiclass_classes(df):
+    """Классы df (после multiclass_mask) — ровно MULTICLASS_CLASSES, а порядок списка — по убыванию потоков в df."""
+    present = df.groupby(df['Attack'].astype(str))['n'].sum().sort_values(ascending=False)
+    assert set(present.index) == set(MULTICLASS_CLASSES), set(present.index) ^ set(MULTICLASS_CLASSES)
+    assert list(present.index) == MULTICLASS_CLASSES, list(present.index)
+
+
+def class_ceiling(df, features, weight=None):
+    """Предел разделимости классов по признакам и оценка при отнесении спорных векторов к большинству.
+
+    Строка df — пара «вектор + Attack» (после deduplicate), поэтому вектор, общий для k классов, занимает k строк.
+    weight=None — вес строки 1 (по строкам), weight='n' — число потоков (по потокам).
+
+    «Recall (предел)» — максимум при ничьих: строка класса считается найденной, если вес её класса на векторе не меньше
+    веса любого другого класса (ничья достаётся самому классу). Выше этого значения Recall класса не поднимется ни у какой модели,
+    видящей только эти признаки. По потокам предел информативен (веса потоков различаются). По строкам вес каждой строки 1,
+    ничья на любом общем векторе, и предел тривиален (1,0): для строк смотрите оценку по большинству.
+
+    «Recall / Precision / F1 (оценка по большинству)» — оценка при отнесении спорных векторов к большинству: «идеальный»
+    классификатор относит вектор к классу с наибольшим весом, ничья — в пользу класса с большим суммарным весом в df, затем по
+    алфавиту. Это не предел: модель может угадать часть ничьих и превзойти оценку (F1 Web attack по строкам). Recall = вес класса
+    на отнесённых к нему векторах / вес класса; Precision = то же / вес всех строк на отнесённых к классу векторах.
+
+    Возвращает таблицу «класс → метрики»: вес класса, предел Recall, оценки по большинству, доля веса в векторах, общих с другими
+    классами, главный соперник (класс с наибольшим весом на общих векторах) и вес соперника на них.
+    """
+    features = list(features)
+    w = np.ones(len(df)) if weight is None else df[weight].to_numpy('float64')
+    cells = pd.DataFrame({'h': row_hash(df, features), 'a': df['Attack'].astype(str).to_numpy(), 'w': w})
+    cells = cells.groupby(['h', 'a'], sort=False, as_index=False)['w'].sum()
+    class_weight = cells.groupby('a')['w'].sum()
+    cells['total'] = cells['a'].map(class_weight)
+    ranked = cells.sort_values(['h', 'w', 'total', 'a'], ascending=[True, False, False, True])
+    winner = ranked.drop_duplicates('h').set_index('h')['a']
+    cells['winner'] = cells['h'].map(winner)
+    cells['shared'] = cells.groupby('h')['a'].transform('size') > 1
+    cells['tied_top'] = cells['w'] >= cells.groupby('h')['w'].transform('max')          # вес класса не меньше веса любого другого на этом векторе
+
+    shared = cells[cells['shared']]
+    pairs = shared.merge(shared[['h', 'a', 'w']], on='h', suffixes=('', '_other'))
+    pairs = pairs[pairs['a'] != pairs['a_other']].groupby(['a', 'a_other'])['w_other'].sum()
+    rows = {}
+    for cls in [c for c in MULTICLASS_CLASSES if c in class_weight.index] + [c for c in class_weight.index if c not in MULTICLASS_CLASSES]:
+        total = class_weight[cls]
+        hit = cells.loc[(cells['a'] == cls) & (cells['winner'] == cls), 'w'].sum()
+        assigned = cells.loc[cells['winner'] == cls, 'w'].sum()
+        recall, precision = hit / total, hit / assigned
+        in_shared = cells.loc[(cells['a'] == cls) & cells['shared'], 'w'].sum()
+        rivals = pairs[cls] if cls in pairs.index.get_level_values(0) else pd.Series(dtype='float64')
+        tied = cells.loc[(cells['a'] == cls) & cells['tied_top'], 'w'].sum() / total
+        rows[cls] = {'Строк' if weight is None else 'Потоков': total, 'Recall (предел)': tied,
+                     'Recall (оценка по большинству)': recall, 'Precision (оценка по большинству)': precision,
+                     'F1 (оценка по большинству)': 2 * recall * precision / (recall + precision) if recall + precision else 0.0,
+                     'Доля в общих векторах, %': in_shared / total * 100,
+                     'Главный соперник': rivals.idxmax() if len(rivals) else '—',
+                     'Вес соперника на общих векторах': rivals.max() if len(rivals) else 0.0}
+    return pd.DataFrame(rows).T.infer_objects().rename_axis('Класс')
