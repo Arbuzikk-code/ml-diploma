@@ -13,3 +13,5 @@ results/models
 backups
 models/
 .pytest_cache/
+.pytest_tmp/
+pytest-cache-files-*/
