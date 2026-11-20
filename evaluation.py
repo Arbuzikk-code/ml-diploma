@@ -661,6 +661,36 @@ def interval(values, level=0.95):
     return tuple(np.percentile(values, [tail, 100 - tail]))
 
 
+# Правило 1 (раздел 7.8.0, ноутбук 03; раздел 10, ноутбук 05): вердикт по 95 %-ному интервалу разности двух систем
+LOWER_BETTER = {'FPR', 'Пропущено атак', 'Ложных тревог'}                                 # метрики, у которых меньше — лучше
+DELTA = {'Recall': 0.1, 'Precision': 0.1, 'F1': 0.1, 'PR-AUC': 0.1, 'FPR': 0.01}        # практическая граница δ, п. п.
+VERDICT_SHORT = {'статистически различимо, практически несущественно': 'разл., несущ.', 'практически несущественно': 'несущ.',
+                 'не установлено': 'не уст.'}
+
+
+def rule1(lo, hi, metric, first='мк', lower_better=None, use_delta=True):
+    """Вердикт правила 1 по 95 %-ному интервалу разности «first − вторая система» (в п. п. для долей; δ — DELTA[metric])."""
+    lower_better = (metric in LOWER_BETTER) if lower_better is None else lower_better
+    delta = DELTA.get(metric) if use_delta else None
+    significant = lo > 0 or hi < 0
+    inside = delta is not None and -delta <= lo and hi <= delta
+    if significant and inside:
+        return 'статистически различимо, практически несущественно'
+    if significant:
+        first_better = (hi < 0) if lower_better else (lo > 0)
+        return f'{first} лучше' if first_better else f'{first} хуже'
+    return 'практически несущественно' if inside else 'не установлено'
+
+
+def fmt_diff(table, metric, digits):
+    """«Δ [2,5 %; 97,5 %] вердикт» одной строкой (вердикт правила 1 сокращённо); table — столбцы (metric, 'Δ' / '2,5 %' / '97,5 %' / 'Вывод')."""
+    def one(r):
+        short = VERDICT_SHORT.get(r[(metric, 'Вывод')], r[(metric, 'Вывод')])
+        return (f"{r[(metric, 'Δ')]:+.{digits}f} [{r[(metric, '2,5 %')]:+.{digits}f}; {r[(metric, '97,5 %')]:+.{digits}f}]".replace('.', ',')
+                + f' {short}')
+    return table.apply(one, axis=1)
+
+
 def time_calls(fn, repeats=7, warmup=1):
     """Время вызова fn(): warmup вызовов без замера, затем repeats замеров time.perf_counter (секунды, массив)."""
     for _ in range(warmup):
