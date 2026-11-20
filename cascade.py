@@ -95,7 +95,14 @@ def confusion_rates(conf):
         attacks = conf[..., 1:, :]
         detected = attacks[..., 1:].sum(axis=(-2, -1))
         typed = attacks[..., 1:k].sum(axis=(-2, -1))          # строки атак, отнесённые к какому-либо типу (столбцы 1…K−1)
+        # macro-F1 по K−1 классам атак только на строках атак, отмеченных атакой: ложные тревоги (строка Benign) и пропуски
+        # (столбец Benign) не участвуют; «тип не определён» — ошибка (FN класса)
+        det = attacks[..., 1:]                                 # истина — атаки, ответ — типы и «тип не определён»
+        tp_a = np.diagonal(det[..., :, :k - 1], axis1=-2, axis2=-1)
+        denom_a = det.sum(axis=-1) + det[..., :, :k - 1].sum(axis=-2)
+        f1_attacks = np.where(denom_a > 0, 2 * tp_a / denom_a, 0.0)
         return {'macro-F1': f1.mean(axis=-1),
+                'macro-F1 атак (обнаруженные)': f1_attacks.mean(axis=-1),
                 'Recall': detected / attacks.sum(axis=(-2, -1)),
                 'FPR': conf[..., 0, 1:].sum(axis=-1) / conf[..., 0, :].sum(axis=-1),
                 'Точность типа среди обнаруженных': diag[..., 1:].sum(axis=-1) / detected,
