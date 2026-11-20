@@ -196,25 +196,55 @@ def _plain(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
+FINGERPRINT_COLUMN = 'Отпечаток подбора'
+
+
+def _space_repr(space):
+    """Устойчивое описание пространства поиска: у распределений scipy repr содержит адрес в памяти, поэтому — имя и параметры."""
+    def one(value):
+        if hasattr(value, 'dist') and hasattr(value, 'args'):
+            return f'{value.dist.name}{tuple(value.args)}{dict(sorted(value.kwds.items()))}'
+        return repr(list(value)) if isinstance(value, (list, tuple, range)) else repr(value)
+    return repr({key: one(value) for key, value in sorted(space.items())})
+
+
+def search_fingerprint(X_fit, y_fit, X_val, y_val, space, n_iter, random_state):
+    """SHA-1 условий подбора: подвыборка train, validation, пространство поиска, число попыток и seed."""
+    from cache import data_fingerprint, key_digest
+    return key_digest({'fit': data_fingerprint(X_fit, y_fit), 'val': data_fingerprint(X_val, y_val), 'space': _space_repr(space),
+                       'n_iter': int(n_iter), 'random_state': random_state})
+
+
 def random_search(spec, X_train, y_train, X_val, y_val, strata=None, n_iter=None, sample_size=None,
                   scoring='F1', random_state=RANDOM_STATE, cache=None, refresh=False, scorer=None, sort_by=None, sample_rows=None):
     """Случайный поиск: каждая настройка обучается на подвыборке train и оценивается на всём validation.
 
     Возвращает (trials, best_params): таблицу попыток, отсортированную по scoring, и лучшие параметры.
-    cache — CSV с попытками: если файл есть и refresh=False, подбор не повторяется (полный перебор долгий).
+    cache — CSV с попытками и столбцом «Отпечаток подбора» (SHA-1 подвыборки train, validation, пространства поиска, n_iter и seed).
+    Файл есть, refresh=False и отпечаток совпал — подбор не повторяется (полный перебор долгий); отпечаток не совпал —
+    предупреждение и подбор заново. CSV, сохранённый до появления отпечатка, принимается один раз как действительный,
+    и отпечаток дописывается в файл.
     scorer(y_true, y_pred) -> dict метрик и sort_by (список столбцов, по убыванию) — для других задач, например многоклассовой:
     без них считаются бинарные метрики. sample_rows — готовые позиции подвыборки train (вместо стратифицированной).
     """
-    if cache is not None and Path(cache).exists() and not refresh:
-        trials = pd.read_csv(cache, encoding='utf-8-sig')
-        return trials, ast.literal_eval(trials.iloc[0]['Параметры'])
-
     n_iter = n_iter or spec.n_iter
     sample_size = spec.sample_size if sample_size is None else sample_size
     y_train, y_val = np.asarray(y_train), np.asarray(y_val)
     rows = (stratified_rows(y_train if strata is None else strata, sample_size, random_state) if sample_rows is None
             else np.asarray(sample_rows))
     X_fit, y_fit = take(X_train, rows), y_train[rows]
+    fingerprint = search_fingerprint(X_fit, y_fit, X_val, y_val, spec.space, n_iter, random_state)
+
+    if cache is not None and Path(cache).exists() and not refresh:
+        trials = pd.read_csv(cache, encoding='utf-8-sig')
+        if FINGERPRINT_COLUMN not in trials.columns:
+            trials[FINGERPRINT_COLUMN] = fingerprint
+            trials.to_csv(cache, index=False, encoding='utf-8-sig')
+            print(f'[кеш] {Path(cache).name}: подбор без отпечатка принят как действительный, отпечаток дописан')
+            return trials, ast.literal_eval(trials.iloc[0]['Параметры'])
+        if (trials[FINGERPRINT_COLUMN] == fingerprint).all():
+            return trials, ast.literal_eval(trials.iloc[0]['Параметры'])
+        warnings.warn(f'{Path(cache).name}: отпечаток подбора не совпал (изменились данные, пространство поиска или n_iter) — подбор заново')
 
     records = []
     for trial, params in enumerate(ParameterSampler(spec.space, n_iter=n_iter, random_state=random_state)):
@@ -236,6 +266,7 @@ def random_search(spec, X_train, y_train, X_val, y_val, strata=None, n_iter=None
     # При равном F1 выше та настройка, что лучше ранжирует (PR-AUC)
     trials = pd.DataFrame(records).sort_values(sort_by or [scoring, 'PR-AUC'], ascending=False).reset_index(drop=True)
     trials.insert(1, 'Строк train в подборе', len(rows))
+    trials[FINGERPRINT_COLUMN] = fingerprint
     if cache is not None:
         trials.to_csv(cache, index=False, encoding='utf-8-sig')
     return trials, ast.literal_eval(trials.iloc[0]['Параметры'])
@@ -272,4 +303,4 @@ def params_table(trials, top=5):
     """Лучшие попытки с параметрами в отдельных столбцах — для отчёта."""
     head = trials.head(top).copy()
     expanded = pd.DataFrame([ast.literal_eval(p) for p in head['Параметры']], index=head.index)
-    return pd.concat([head.drop(columns='Параметры'), expanded], axis=1)
+    return pd.concat([head.drop(columns=['Параметры', FINGERPRINT_COLUMN], errors='ignore'), expanded], axis=1)

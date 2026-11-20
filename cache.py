@@ -2,7 +2,7 @@
 
     cache = ModelCache(recompute=RECOMPUTE)
     model, fit_seconds = cache.fit({'name': ..., 'params': ..., 'data': data_fingerprint(X, y)}, lambda: make().fit(X, y))
-    table = table_cached('valid_learning_curve', lambda: compute(), recompute=RECOMPUTE)
+    table = table_cached('valid_learning_curve', lambda: compute(), recompute=RECOMPUTE, key_parts={'data': data_fingerprint(X, y)})
 
 recompute=True — всё считается заново и перезаписывает кеш; False — берётся сохранённое.
 Время обучения при попадании в кеш берётся из .json, а не из загрузки модели: таблицы с «Обучение, с» остаются прежними.
@@ -152,14 +152,50 @@ def fit_cached(key_parts, make_and_fit, *, recompute=False, models_dir=MODELS_DI
 # ---------------------------------------------------------------------------
 # Кеш таблиц и массивов
 # ---------------------------------------------------------------------------
-def table_cached(name, compute, *, recompute=False, index_col=None, tables_dir=TABLES_DIR):
+CACHE_LOG = []           # события кеша таблиц в этом процессе: (имя, событие) — для проверки «что пересчиталось»
+
+
+def _log(name, event):
+    CACHE_LOG.append((name, event))
+    print(f'[кеш] {name}: {event}')
+
+
+def key_digest(key_parts):
+    """SHA-1 ключа кеша (отпечатки данных, моделей, параметров) — тот же способ, что у моделей и массивов."""
+    return hashlib.sha1(_stable(key_parts).encode('utf-8')).hexdigest()
+
+
+def table_cached(name, compute, *, recompute=False, index_col=None, key_parts=None, tables_dir=TABLES_DIR):
     """results/tables/<name>.csv есть и recompute=False — читаем; иначе считаем и сохраняем (как save_table).
-    index_col — как в pd.read_csv: для таблиц с MultiIndex, например [0, 1]."""
+    index_col — как в pd.read_csv: для таблиц с MultiIndex, например [0, 1].
+
+    key_parts — от чего зависит таблица (отпечатки данных через data_fingerprint, _cache_stem моделей, параметры).
+    Если задан, рядом с CSV хранится <name>.key.json с SHA-1 ключа: ключ не совпал — таблица пересчитывается.
+    CSV, сохранённый до появления ключей (файла .key.json нет), принимается один раз как действительный, и ключ дописывается:
+    так текущий кеш не пересчитывается при переходе на ключи. Без key_parts поведение прежнее (только по имени файла)."""
     path = Path(tables_dir) / f'{name}.csv'
+    key_path = Path(tables_dir) / f'{name}.key.json'
+    digest = None if key_parts is None else key_digest(key_parts)
     if path.exists() and not recompute:
-        return pd.read_csv(path, encoding='utf-8-sig', index_col=index_col)
+        if digest is None:
+            return pd.read_csv(path, encoding='utf-8-sig', index_col=index_col)
+        if not key_path.exists():
+            key_path.write_text(json.dumps({'sha1': digest, 'key_parts': json.loads(_stable(key_parts))}, ensure_ascii=False, indent=1),
+                                encoding='utf-8')
+            _log(name, 'CSV без ключа принят как действительный, ключ дописан')
+            return pd.read_csv(path, encoding='utf-8-sig', index_col=index_col)
+        if json.loads(key_path.read_text(encoding='utf-8')).get('sha1') == digest:
+            return pd.read_csv(path, encoding='utf-8-sig', index_col=index_col)
+        _log(name, 'ключ не совпал (изменились данные или модели) — пересчёт')
+    elif recompute:
+        _log(name, 'RECOMPUTE — пересчёт')
+    else:
+        _log(name, 'CSV нет — расчёт')
     table = compute()
     table.to_csv(path, encoding='utf-8-sig')
+    if digest is not None:
+        key_path.write_text(json.dumps({'sha1': digest, 'key_parts': json.loads(_stable(key_parts))}, ensure_ascii=False, indent=1),
+                            encoding='utf-8')
     return table
 
 
