@@ -160,8 +160,10 @@ def load_binary_state(cache):
     final_runs_B = {name: entry['run'] for name, entry in registry.items()}
     final_models_B = LazyModels(registry, cache)
 
-    ev_B = Evaluator(B.X_train_B, B.y_train_B, B.X_val_B, B.y_val_B, attack_val=B.val_B['Attack'], cache=cache)
-    ev_test = Evaluator(B.X_train_B, B.y_train_B, T.X_test_B, T.y_test_B, attack_val=T.test_B['Attack'], split_name='test', cache=cache)
+    ev_B = Evaluator(B.X_train_B, B.y_train_B, B.X_val_B, B.y_val_B, attack_val=B.val_B['Attack'], cache=cache,
+                     weights=B.val_B['n'])
+    ev_test = Evaluator(B.X_train_B, B.y_train_B, T.X_test_B, T.y_test_B, attack_val=T.test_B['Attack'], split_name='test', cache=cache,
+                        weights=T.test_B['n'])
     for name, spec in specs.items():
         run, seconds = final_runs_B[name], registry[name]['fit_seconds']
         ev_B.score(_LazyScoreModel(final_models_B, name), run, X_val=B.DATA_B[spec.data][1], train_time=seconds,

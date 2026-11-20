@@ -1,4 +1,4 @@
-﻿,Потоков в val,Logistic Regression,Logistic Regression,Logistic Regression,Logistic Regression,Logistic Regression,Decision Tree,Decision Tree,Decision Tree,Decision Tree,Decision Tree
+﻿,Строк в val,Logistic Regression,Logistic Regression,Logistic Regression,Logistic Regression,Logistic Regression,Decision Tree,Decision Tree,Decision Tree,Decision Tree,Decision Tree
 ,,основной,+ L4_DST_PORT,+ TTL,+ окно TCP,+ порт + TTL + окно TCP,основной,+ L4_DST_PORT,+ TTL,+ окно TCP,+ порт + TTL + окно TCP
 Attack,,,,,,,,,,,
 Benign,186276,0.9947819364813503,0.9942125671473744,0.9952665633380077,0.9953441337111413,0.9948820670201134,0.9948839356653568,0.9949438882078425,0.994558023962408,0.9947281425814135,0.9948728786305624

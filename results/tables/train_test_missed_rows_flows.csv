@@ -1,0 +1,7 @@
+﻿Модель,Пропущено строк,Пропущено потоков,Средний n пропущенной строки,Средний n строки атаки в test,Классы с наибольшим числом пропущенных потоков (потоков / строк)
+Logistic Regression (без Infilteration),257,25672,99.89105058365759,4.609219681908549,SSH-Bruteforce: 12270 / 44; FTP-21 failed: 11210 / 5
+Decision Tree (без Infilteration),16,82,5.125,4.609219681908549,DoS attacks-Slowloris: 71 / 6; Web attack: 5 / 4
+Random Forest (без Infilteration),16,55,3.4375,4.609219681908549,DoS attacks-Slowloris: 37 / 5; SSH-Bruteforce: 9 / 4
+LightGBM (без Infilteration),17,55,3.235294117647059,4.609219681908549,DoS attacks-Slowloris: 37 / 5; SSH-Bruteforce: 9 / 4
+Linear SVM (без Infilteration),265,26182,98.8,4.609219681908549,SSH-Bruteforce: 12271 / 45; FTP-21 failed: 11210 / 5
+MLP (без Infilteration),21,174,8.285714285714286,4.609219681908549,DoS attacks-Slowloris: 84 / 6; Bot: 79 / 6

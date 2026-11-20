@@ -4,10 +4,12 @@ Evaluator хранит train / val и журнал результатов:
     ev = Evaluator(X_train, y_train, X_val, y_val, attack_val)
     ev.evaluate(model, 'Decision Tree')                  # обучение, предсказание, метрики, время
     ev.table()                                           # сравнение всех оценённых моделей
-    ev.recall_by_attack()                                # доля обнаруженных потоков по типам атак
+    ev.recall_by_attack()                                # доля обнаруженных строк по типам атак
     ev.save(TABLES_DIR / 'experiments.csv')              # журнал экспериментов (раздел 6.8)
 
-Метрики считаются по уникальным потокам после свёртки повторов (столбец n в метриках не участвует).
+Метрики считаются по строкам — уникальным векторам признаков после свёртки повторов (столбец n в метриках не участвует).
+Поток — исходная запись NetFlow; столбец n показывает, сколько потоков свёрнуто в строку. Метрики по потокам считаются
+отдельно: binary_metrics(..., sample_weight=n).
 """
 import re
 import time
@@ -19,7 +21,7 @@ from cache import data_fingerprint
 from sklearn.metrics import (accuracy_score, average_precision_score, confusion_matrix, f1_score, precision_recall_fscore_support,
                              precision_recall_curve, precision_score, recall_score, roc_auc_score)
 
-TIME_UNIT = 100_000                 # время предсказания приводим к 100 тыс. потоков
+TIME_UNIT = 100_000                 # время предсказания приводим к 100 тыс. строк
 LABELS = ['Норма', 'Атака']
 COLOR_BENIGN = '#2a78d6'
 COLOR_ATTACK = '#eb6834'
@@ -115,8 +117,10 @@ class Result:
 class Evaluator:
     """Обучает модели на одном train, проверяет на одном val и копит результаты для сравнения."""
 
-    def __init__(self, X_train, y_train, X_val, y_val, attack_val, split_name='validation', cache=None):
+    def __init__(self, X_train, y_train, X_val, y_val, attack_val, split_name='validation', cache=None, weights=None):
         self.cache = cache                        # cache.ModelCache: модели и предсказания хранятся на диске; None — без кеша
+        # weights — число исходных потоков в строке val (столбец n); None — веса неизвестны, метрики только по строкам
+        self.weights = None if weights is None else np.asarray(weights, dtype='float64')
         self.X_train, self.y_train = X_train, np.asarray(y_train)
         self.X_val, self.y_val = X_val, np.asarray(y_val)
         self.attack_val = pd.Series(np.asarray(attack_val, dtype=str), name='Attack')
@@ -234,7 +238,7 @@ class Evaluator:
         return pd.DataFrame([self.results[n].record for n in names]).set_index('Модель')[columns]
 
     def table_without(self, attacks, names=None, columns=None):
-        """Те же метрики, но без потоков указанных классов Attack (например, без Infilteration с его шумной разметкой)."""
+        """Те же метрики, но без строк указанных классов Attack (например, без Infilteration с его шумной разметкой)."""
         names = names or list(self.results)
         keep = ~self.attack_val.isin(attacks).to_numpy()
         rows = {}
@@ -245,18 +249,24 @@ class Evaluator:
         columns = columns or MAIN_METRICS + COUNTS
         return pd.DataFrame(rows).T.rename_axis('Модель')[columns]
 
-    def recall_by_attack(self, names=None):
-        """Доля потоков каждого класса, отнесённых к правильной метке.
-        Для атак это доля обнаруженных потоков, для Benign — доля нормы без ложной тревоги (1 − FPR).
+    def recall_by_attack(self, names=None, labels=None):
+        """Доля строк (уникальных векторов) каждого класса, отнесённых к правильной метке.
+        Для атак это доля обнаруженных строк, для Benign — доля нормы без ложной тревоги (1 − FPR).
+        Если заданы weights, добавляется столбец «Потоков (сумма n)» — сколько исходных потоков за этими строками.
+        labels — подписи столбцов моделей вместо имён прогонов (в том же порядке, что names).
         """
         names = names or list(self.results)
+        labels = list(names) if labels is None else list(labels)
+        assert len(labels) == len(names), 'labels и names разной длины'
         is_attack = (self.attack_val != 'Benign').to_numpy()
         table = pd.DataFrame({
-            name: pd.Series(self.results[name].y_pred == is_attack).groupby(self.attack_val).mean()
-            for name in names
+            label: pd.Series(self.results[name].y_pred == is_attack).groupby(self.attack_val).mean()
+            for name, label in zip(names, labels)
         })
-        table.insert(0, 'Потоков в выборке', self.attack_val.value_counts())
-        return table.sort_values('Потоков в выборке', ascending=False)
+        if self.weights is not None:
+            table.insert(0, 'Потоков (сумма n)', pd.Series(self.weights).groupby(self.attack_val).sum().astype('int64'))
+        table.insert(0, 'Строк (векторов) в выборке', self.attack_val.value_counts())
+        return table.sort_values('Строк (векторов) в выборке', ascending=False)
 
     def save(self, path):
         """Журнал всех экспериментов в CSV (перезаписывается целиком, чтобы повторный запуск не дублировал строки)."""
@@ -264,7 +274,7 @@ class Evaluator:
 
     # ----------------------------------------------------------------- графики
     def plot_confusion(self, names=None):
-        """Матрицы ошибок: число потоков и доля от истинного класса."""
+        """Матрицы ошибок: число строк и доля от истинного класса."""
         names = names or list(self.results)
         fig, axes = plt.subplots(1, len(names), figsize=(4.2 * len(names), 3.8), squeeze=False)
         for ax, name in zip(axes[0], names):
