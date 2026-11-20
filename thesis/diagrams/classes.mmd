@@ -1,0 +1,10 @@
+flowchart LR
+  BFW["Brute Force -Web"] --> WA["Web attack"]
+  XSS["Brute Force -XSS"] --> WA
+  SQL["SQL Injection"] --> WA
+  WA -- "86,4 % строк имеют<br/>общий вектор с HOIC" --> WH["Web attacks (HTTP)<br/>только многоклассовая задача"]
+  HOIC["DDOS attack-HOIC"] --> WH
+  FTPB["FTP-BruteForce"] --> F21["FTP-21 failed"]
+  SHT["DoS attacks-SlowHTTPTest"] --> F21
+  INF["Infilteration"] -- "53,2 % векторов<br/>совпадают с нормой" --> EX["исключён из обучения<br/>и основной оценки"]
+  OTH["Hulk, GoldenEye, Slowloris,<br/>LOIC-HTTP, LOIC-UDP,<br/>SSH-Bruteforce, Bot"] --> KEEP["отдельные классы"]

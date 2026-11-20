@@ -1,0 +1,13 @@
+flowchart TB
+  subgraph NB["Ноутбуки Jupyter (порядок запуска)"]
+    direction LR
+    n1["01_eda_<br/>preprocessing"] --> n2["02_binary"] --> n3["03_multiclass"] --> n4["04_interpretation_<br/>transfer"] --> n5["05_cascade_<br/>conclusions"]
+  end
+  subgraph LIB["Модули Python"]
+    direction LR
+    cfg["config.py<br/>пути, RANDOM_STATE"] ~~~ prep["preprocessing.py<br/>очистка, свёртка,<br/>разбиение, признаки"] ~~~ tr["training.py<br/>реестр алгоритмов,<br/>случайный поиск"] ~~~ ev["evaluation.py<br/>метрики, бутстреп,<br/>пороги, время"]
+    ca["cache.py<br/>кеш моделей<br/>и таблиц"] ~~~ cm["common.py<br/>общие загрузчики"] ~~~ cs["cascade.py<br/>решающее правило,<br/>manifest, predict"]
+  end
+  NB -- "импорт функций" --> LIB
+  LIB --> OUT[("results/tables, results/figures, models/system/manifest.json")]
+  OUT --> SRV["Внешнее приложение: cascade.predict(frame)"]

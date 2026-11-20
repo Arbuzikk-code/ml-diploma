@@ -1,0 +1,17 @@
+flowchart TB
+  subgraph R0[" "]
+    direction LR
+    RAW[("NF-CSE-CIC-IDS2018-v2<br/>17,1 млн потоков")] ~~~ UNSW[("NF-UNSW-NB15-v2<br/>2,0 млн потоков")]
+  end
+  RAW --> N1
+  UNSW --> N1
+  N1["01 · Разведочный анализ и предобработка: артефакты, переразметка,<br/>свёртка повторов, групповое разбиение 70 / 15 / 15"] --> P[("data/processed: train, validation, test, unsw")]
+  P --> N2["02 · Бинарная задача: 6 алгоритмов,<br/>подбор, балансировка, Infilteration,<br/>порог по FPR"]
+  P --> N3["03 · Многоклассовая задача: схема<br/>из 10 классов, подбор, сравнение<br/>постановок, leave-one-attack-out"]
+  N2 --> N4["04 · Интерпретация и перенос: SHAP,<br/>NF-UNSW-NB15-v2, абляция артефактов,<br/>Isolation Forest"]
+  N3 --> N4
+  N2 --> N5["05 · Выбор архитектуры: критерии K1–K5,<br/>решение по validation, однократная<br/>проверка на test"]
+  N3 --> N5
+  N4 -- "набор признаков B" --> N5
+  N5 --> SYS[("models/system: manifest.json + модели")]
+  style R0 fill:#ffffff,stroke:#ffffff
