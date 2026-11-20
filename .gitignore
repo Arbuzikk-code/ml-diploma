@@ -12,3 +12,4 @@ __pycache__/
 results/models
 backups
 models/
+.pytest_cache/

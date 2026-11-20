@@ -193,15 +193,22 @@ def save_manifest(manifest, model_files, system_dir=SYSTEM_DIR):
 
 
 _LOADED = {}
+REPO_ROOT = Path(__file__).resolve().parent
+
+
+def resolve_path(path):
+    """Путь из manifest: относительный — от корня репозитория (не от текущего каталога)."""
+    path = Path(path)
+    return path if path.is_absolute() else REPO_ROOT / path
 
 
 def _load(manifest_path):
     """manifest.json и модели (загружаются один раз на процесс)."""
-    key = str(Path(manifest_path).resolve())
+    key = str(resolve_path(manifest_path).resolve())
     if key not in _LOADED:
         import joblib
-        manifest = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
-        models = {role: joblib.load(entry['file']) for role, entry in manifest['models'].items()}
+        manifest = json.loads(resolve_path(manifest_path).read_text(encoding='utf-8'))
+        models = {role: joblib.load(resolve_path(entry['file'])) for role, entry in manifest['models'].items()}
         _LOADED[key] = (manifest, models)
     return _LOADED[key]
 
@@ -209,19 +216,16 @@ def _load(manifest_path):
 def predict(frame, manifest_path=MANIFEST_FILE, alpha=None):
     """Ответ системы на записи NetFlow: DataFrame (verdict, attack_type, type_status, score_l1, confidence_l2).
 
-    Читает только manifest.json и модели. frame — записи с признаками manifest['features'] (лишние столбцы, IP-адреса и
-    идентификаторы допускаются: их убирает preprocessing.clean_columns). alpha — уровень FPR порога (по умолчанию основной).
+    Читает только manifest.json и модели. frame — записи NetFlow-v2 с признаками manifest['features'] (лишние столбцы,
+    IP-адреса и идентификаторы допускаются); подготовка признаков — preprocessing.prepare_features, те же шаги, что при
+    обучении (типы, l7_family, clean_columns, model_frame). alpha — уровень FPR порога (по умолчанию основной).
     verdict — 'норма' / 'атака'; attack_type — тип атаки или None; type_status — 'норма', 'тип определён' или «тип не определён»;
     score_l1 — оценка атаки уровня 1 (у одиночной модели — 1 − p(Benign)); confidence_l2 — наибольшая вероятность типа (у системы —
     p2 уровня 2, у одиночной модели — условная вероятность среди атак), у нормы — NaN."""
     import preprocessing as prep
     manifest, models = _load(manifest_path)
     alpha = manifest['alpha_main'] if alpha is None else alpha
-    frame = prep.clean_columns(frame.copy())
-    missing = [c for c in manifest['features'] if c not in frame.columns]
-    if missing:
-        raise ValueError(f'в записях нет признаков {missing}')
-    X = prep.model_frame(frame, manifest['features'])
+    X = prep.prepare_features(frame, manifest['features'])
     classes = manifest['classes']
     unknown = len(classes)
     tau1 = manifest['thresholds']['tau1'][repr(alpha)]

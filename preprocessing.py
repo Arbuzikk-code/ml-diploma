@@ -63,17 +63,23 @@ def unify_schema(df):
     for column, dtype in FEATURE_DTYPES.items():
         if column not in df.columns or df[column].dtype == dtype:
             continue
-        values = df[column].to_numpy()
-        if np.issubdtype(dtype, np.integer):
-            info = np.iinfo(dtype)
-            if values.min() < info.min or values.max() > info.max:
-                raise ValueError(f'{column}: значения вне диапазона {dtype}')
-            if np.issubdtype(values.dtype, np.floating) and not np.array_equal(values, np.round(values)):
-                raise ValueError(f'{column}: дробные значения нельзя перевести в {dtype}')
-        df[column] = values.astype(dtype)
+        df[column] = cast_column(df[column].to_numpy(), dtype, column)
     if df['Attack'].dtype != 'category':
         df['Attack'] = df['Attack'].astype('category')
     return df
+
+
+def cast_column(values, dtype, column):
+    """Приведение столбца к типу схемы без потерь (как в unify_schema): ошибка, если значение вне диапазона целого типа
+    или у значения есть дробная часть."""
+    values = np.asarray(values)
+    if np.issubdtype(dtype, np.integer):
+        info = np.iinfo(dtype)
+        if len(values) and (values.min() < info.min or values.max() > info.max):
+            raise ValueError(f'{column}: значения вне диапазона {dtype}')
+        if np.issubdtype(values.dtype, np.floating) and not np.array_equal(values, np.round(values)):
+            raise ValueError(f'{column}: дробные значения нельзя перевести в {dtype}')
+    return values.astype(dtype)
 
 
 # ---------------------------------------------------------------------------
@@ -408,6 +414,33 @@ def model_frame(df, features):
     if 'L7_PROTO' in X.columns:
         X['L7_PROTO'] = X['L7_PROTO'].astype('float64').round(ROUND_DECIMALS['L7_PROTO'])
     return X
+
+
+PREPARE_STEPS = [
+    'проверка наличия признаков manifest["features"] (ошибка, если признака нет)',
+    'preprocessing.cast_column: приведение признаков к типам FEATURE_DTYPES без потерь, как unify_schema (ошибка при выходе за '
+    'диапазон целого типа и дробных значениях в целом поле)',
+    'preprocessing.l7_family: L7_PROTO → семейство протокола (5.126 → 5; HTTP_Connect 130 и HTTP_Proxy 131 → HTTP 7)',
+    'preprocessing.clean_columns: удаление идентификаторов, IP-адресов и испорченных признаков (DROP_REASONS)',
+    'preprocessing.model_frame: порядок признаков manifest["features"], L7_PROTO округляется до 3 знаков',
+]
+
+
+def prepare_features(frame, features):
+    """Подготовка признаков для модели — те же шаги, что в ноутбуке 01 (раздел 4) для обучающих данных (PREPARE_STEPS):
+    проверка наличия признаков → приведение типов (cast_column) → l7_family → clean_columns → model_frame.
+
+    Берутся только столбцы features (лишние столбцы и их порядок на ответ не влияют). Операции идемпотентны: для уже
+    обработанных данных (data/processed) результат совпадает с model_frame(frame, features)."""
+    missing = [c for c in features if c not in frame.columns]
+    if missing:
+        raise KeyError(f'нет признаков {missing}')
+    df = pd.DataFrame({c: cast_column(frame[c].to_numpy(), FEATURE_DTYPES[c], c) if c in FEATURE_DTYPES else frame[c].to_numpy()
+                       for c in features}, index=frame.index)
+    if 'L7_PROTO' in df.columns:
+        df['L7_PROTO'] = l7_family(df['L7_PROTO'])
+    clean_columns(df)
+    return model_frame(df, features)
 
 
 def make_linear_preprocessor(features, min_frequency=0.001):

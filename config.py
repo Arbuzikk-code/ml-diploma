@@ -22,8 +22,10 @@ COLOR_BENIGN = '#2a78d6'
 COLOR_ATTACK = '#eb6834'
 CMAP_DIVERGING = LinearSegmentedColormap.from_list('blue_orange', [COLOR_BENIGN, '#f2f1ed', COLOR_ATTACK])
 
+# Каталоги создаются в корне репозитория (рядом с config.py), а не в текущем каталоге процесса: модули импортирует и сервис
+_ROOT = Path(__file__).resolve().parent
 for _path in (PROCESSED_DIR, FIGURES_DIR, TABLES_DIR, MODELS_DIR):
-    _path.mkdir(parents=True, exist_ok=True)
+    (_ROOT / _path).mkdir(parents=True, exist_ok=True)
 
 
 def save_table(table, name):

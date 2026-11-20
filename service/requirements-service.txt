@@ -1,0 +1,19 @@
+# Сервис классификатора (service/nids_service). Python 3.11.18 — как в models/system/manifest.json ("versions").
+# Версии библиотек моделей совпадают с manifest: при другой версии sklearn / lightgbm сервис пишет предупреждение в лог.
+numpy==2.3.5
+pandas==2.3.3
+scikit-learn==1.9.1
+lightgbm==4.7.0
+joblib==1.6.0
+# зависимости модулей корня репозитория (preprocessing.py, cascade.py, evaluation.py, cache.py, config.py)
+scipy==1.17.1
+matplotlib==3.10.0
+pyarrow==26.0.0
+threadpoolctl==3.7.0
+# HTTP API, испытания и замер производительности
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.2
+pytest==9.2.0
+httpx==0.28.1
+psutil==7.2.2
