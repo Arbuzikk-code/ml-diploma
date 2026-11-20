@@ -1,7 +1,7 @@
 ﻿Алгоритм,Прогон,Балансировка,Параметры
-Logistic Regression,Logistic Regression (подбор),без весов,{'C': 0.1767016940294795}
-Decision Tree,Decision Tree,без весов,{}
-Random Forest,Random Forest (подбор),без весов,"{'n_estimators': 200, 'min_samples_leaf': 2, 'max_features': 0.3, 'max_depth': None, 'criterion': 'entropy'}"
-LightGBM,LightGBM (подбор),без весов,"{'colsample_bytree': 0.6061695553391381, 'learning_rate': 0.03272447970178924, 'min_child_samples': 25, 'min_child_weight': 0.29507066707905333, 'n_estimators': 513, 'num_leaves': 36, 'reg_lambda': 0.10330768043240408, 'subsample': 0.6092249700165663, 'subsample_freq': 1}"
+Logistic Regression,Logistic Regression (подбор),без весов,{'C': 3.907967156822881}
+Decision Tree,Decision Tree (balanced),balanced,{}
+Random Forest,"Random Forest (мягкие веса (степень 0,5))","мягкие веса (степень 0,5)",{}
+LightGBM,LightGBM (подбор),без весов,"{'colsample_bytree': 0.5826334695315012, 'learning_rate': 0.020865069562575455, 'min_child_samples': 13, 'min_child_weight': 1.2273800987852967, 'n_estimators': 847, 'num_leaves': 230, 'reg_lambda': 0.1066988271036971, 'subsample': 0.679536961635522, 'subsample_freq': 1}"
 Linear SVM,Linear SVM,без весов,{}
 MLP,MLP,без весов,{}

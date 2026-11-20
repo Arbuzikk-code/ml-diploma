@@ -1,73 +1,73 @@
 ﻿Алгоритм,Единица,Истина,Предсказано,"Доля истинного класса, %",Число
-Logistic Regression,строки,Web attack,HOIC,84.92647058823529,231.0
-Logistic Regression,строки,Benign,Hulk,0.06281002383559879,117.0
-Logistic Regression,строки,Benign,HOIC,0.023084025854108955,43.0
-Logistic Regression,строки,Hulk,Benign,0.07154995080940882,32.0
-Logistic Regression,строки,Benign,LOIC-UDP,0.015031458695698854,28.0
-Logistic Regression,строки,Bot,Benign,25.71428571428571,18.0
-Decision Tree,строки,Web attack,HOIC,84.92647058823529,231.0
-Decision Tree,строки,Benign,LOIC-UDP,0.00322102686336404,6.0
-Decision Tree,строки,Benign,Web attack,0.00322102686336404,6.0
-Decision Tree,строки,Benign,HOIC,0.002684189052803367,5.0
-Decision Tree,строки,Benign,Hulk,0.0021473512422426934,4.0
-Decision Tree,строки,Benign,LOIC-HTTP,0.0021473512422426934,4.0
-Random Forest,строки,Web attack,HOIC,84.92647058823529,231.0
-Random Forest,строки,Slowloris,Benign,13.793103448275861,4.0
-Random Forest,строки,Web attack,Benign,1.4705882352941175,4.0
-Random Forest,строки,Benign,Web attack,0.0010736756211213467,2.0
-Random Forest,строки,SSH-BF,Benign,0.09153318077803205,2.0
+Logistic Regression,строки,Benign,Hulk,0.04133651141317185,77.0
+Logistic Regression,строки,Benign,Web (HTTP),0.024157701475230303,45.0
+Logistic Regression,строки,Web (HTTP),Benign,0.18478895156584324,19.0
+Logistic Regression,строки,Benign,LOIC-UDP,0.008589404968970774,16.0
+Logistic Regression,строки,Benign,GoldenEye,0.006978891537288754,13.0
+Logistic Regression,строки,Hulk,Benign,0.026831231553528307,12.0
+Decision Tree,строки,Benign,Web (HTTP),0.0021473512422426934,4.0
+Decision Tree,строки,Web (HTTP),Benign,0.03890293717175647,4.0
+Decision Tree,строки,Benign,Hulk,0.00161051343168202,3.0
+Decision Tree,строки,SSH-BF,Benign,0.13729977116704806,3.0
+Decision Tree,строки,Benign,LOIC-HTTP,0.0010736756211213467,2.0
+Decision Tree,строки,Benign,GoldenEye,0.0010736756211213467,2.0
+Random Forest,строки,Web (HTTP),Benign,0.03890293717175647,4.0
+Random Forest,строки,Benign,Web (HTTP),0.00161051343168202,3.0
+Random Forest,строки,Benign,SSH-BF,0.0010736756211213467,2.0
 Random Forest,строки,Bot,Benign,2.857142857142857,2.0
-LightGBM,строки,Web attack,HOIC,84.19117647058823,229.0
-LightGBM,строки,HOIC,Web attack,0.03905868567522702,4.0
-LightGBM,строки,Web attack,Benign,1.4705882352941175,4.0
-LightGBM,строки,SSH-BF,Benign,0.13729977116704806,3.0
-LightGBM,строки,Benign,Hulk,0.0010736756211213467,2.0
+Random Forest,строки,Benign,Hulk,0.0005368378105606733,1.0
+Random Forest,строки,Benign,Bot,0.0005368378105606733,1.0
+LightGBM,строки,Web (HTTP),Benign,0.03890293717175647,4.0
+LightGBM,строки,Benign,Web (HTTP),0.0010736756211213467,2.0
 LightGBM,строки,Benign,SSH-BF,0.0010736756211213467,2.0
-Linear SVM,строки,Web attack,HOIC,85.66176470588235,233.0
-Linear SVM,строки,Benign,Hulk,0.04938907857158195,92.0
-Linear SVM,строки,Benign,LOIC-UDP,0.013957783074577509,26.0
-Linear SVM,строки,Web attack,Benign,9.191176470588236,25.0
-Linear SVM,строки,Benign,SSH-BF,0.01288410745345616,24.0
-Linear SVM,строки,Hulk,Benign,0.053662463107056614,24.0
-MLP,строки,Web attack,HOIC,84.92647058823529,231.0
-MLP,строки,Web attack,Benign,6.25,17.0
-MLP,строки,Benign,Bot,0.005905215916167408,11.0
-MLP,строки,Benign,HOIC,0.004294702484485387,8.0
-MLP,строки,SSH-BF,Benign,0.1830663615560641,4.0
-MLP,строки,Benign,LOIC-UDP,0.00161051343168202,3.0
-Logistic Regression,потоки,Slowloris,Benign,62.05438066465256,1027.0
-Logistic Regression,потоки,Bot,Benign,40.62748212867355,1023.0
-Logistic Regression,потоки,Benign,Hulk,0.02055579442149999,480.0
-Logistic Regression,потоки,LOIC-HTTP,HOIC,2.060186226440556,458.0
-Logistic Regression,потоки,Web attack,HOIC,74.822695035461,422.0
-Logistic Regression,потоки,Hulk,Benign,0.356632284444991,232.0
-Decision Tree,потоки,Web attack,HOIC,74.822695035461,422.0
-Decision Tree,потоки,Hulk,Benign,0.17524172597728008,114.0
-Decision Tree,потоки,Web attack,Benign,13.47517730496454,76.0
-Decision Tree,потоки,Benign,HOIC,0.00029977200198020817,7.0
-Decision Tree,потоки,Benign,LOIC-UDP,0.00029977200198020817,7.0
-Decision Tree,потоки,Benign,Web attack,0.00029977200198020817,7.0
-Random Forest,потоки,Web attack,HOIC,74.822695035461,422.0
+LightGBM,строки,SSH-BF,Benign,0.09153318077803205,2.0
+LightGBM,строки,Bot,Benign,2.857142857142857,2.0
+LightGBM,строки,Slowloris,Benign,6.896551724137931,2.0
+Linear SVM,строки,Benign,Hulk,0.042947024844853875,80.0
+Linear SVM,строки,Benign,Web (HTTP),0.03328394425476175,62.0
+Linear SVM,строки,Benign,LOIC-UDP,0.014494620885138181,27.0
+Linear SVM,строки,Benign,SSH-BF,0.013957783074577509,26.0
+Linear SVM,строки,Web (HTTP),Benign,0.252869091616417,26.0
+Linear SVM,строки,Hulk,Benign,0.038010911367498436,17.0
+MLP,строки,Web (HTTP),Benign,0.09725734292939117,10.0
+MLP,строки,Benign,Bot,0.00483154029504606,9.0
+MLP,строки,Benign,Web (HTTP),0.00322102686336404,6.0
+MLP,строки,Benign,Hulk,0.00161051343168202,3.0
+MLP,строки,Slowloris,Benign,10.344827586206897,3.0
+MLP,строки,Benign,SSH-BF,0.0010736756211213467,2.0
+Logistic Regression,потоки,FTP-21,Benign,100.0,5599.0
+Logistic Regression,потоки,Slowloris,Benign,61.99395770392749,1026.0
+Logistic Regression,потоки,Bot,Benign,38.68149324861001,974.0
+Logistic Regression,потоки,Benign,Hulk,0.016059214391796868,375.0
+Logistic Regression,потоки,Hulk,Benign,0.27823467019199727,181.0
+Logistic Regression,потоки,Web (HTTP),Benign,0.058755496731338945,95.0
+Decision Tree,потоки,Hulk,Benign,0.17370451785467234,113.0
+Decision Tree,потоки,Web (HTTP),Benign,0.04700439738507116,76.0
+Decision Tree,потоки,Benign,Web (HTTP),0.00017129828684583326,4.0
+Decision Tree,потоки,SSH-BF,Benign,0.017885888034340904,4.0
+Decision Tree,потоки,Benign,Hulk,0.00012847371513437494,3.0
+Decision Tree,потоки,Benign,LOIC-HTTP,8.564914342291663e-05,2.0
 Random Forest,потоки,Hulk,Benign,0.17370451785467234,113.0
-Random Forest,потоки,Web attack,Benign,13.47517730496454,76.0
-Random Forest,потоки,Slowloris,Benign,0.2416918429003021,4.0
-Random Forest,потоки,SSH-BF,Benign,0.013414416025755679,3.0
+Random Forest,потоки,Web (HTTP),Benign,0.04700439738507116,76.0
+Random Forest,потоки,Benign,Bot,0.0011134388644979162,26.0
+Random Forest,потоки,Benign,Web (HTTP),0.00017129828684583326,4.0
 Random Forest,потоки,Bot,Benign,0.11914217633042098,3.0
-LightGBM,потоки,HOIC,Web attack,1.0544739112355157,1699.0
-LightGBM,потоки,Web attack,HOIC,73.75886524822694,416.0
+Random Forest,потоки,Benign,SSH-BF,8.564914342291663e-05,2.0
 LightGBM,потоки,Hulk,Benign,0.17370451785467234,113.0
-LightGBM,потоки,Web attack,Benign,13.47517730496454,76.0
-LightGBM,потоки,SSH-BF,Benign,0.017885888034340904,4.0
-LightGBM,потоки,Benign,Hulk,8.564914342291663e-05,2.0
+LightGBM,потоки,Web (HTTP),Benign,0.04700439738507116,76.0
+LightGBM,потоки,Benign,Web (HTTP),0.00012847371513437494,3.0
+LightGBM,потоки,Bot,Benign,0.11914217633042098,3.0
+LightGBM,потоки,Benign,SSH-BF,8.564914342291663e-05,2.0
+LightGBM,потоки,SSH-BF,Benign,0.008942944017170452,2.0
+Linear SVM,потоки,FTP-21,Benign,100.0,5599.0
 Linear SVM,потоки,Slowloris,Benign,61.99395770392749,1026.0
 Linear SVM,потоки,Bot,Benign,38.91977760127085,980.0
-Linear SVM,потоки,Hulk,Benign,1.0960293914193042,713.0
-Linear SVM,потоки,Web attack,HOIC,75.177304964539,424.0
-Linear SVM,потоки,Benign,Hulk,0.008179493196888538,191.0
-Linear SVM,потоки,Web attack,Benign,21.808510638297875,123.0
-MLP,потоки,Web attack,HOIC,74.822695035461,422.0
+Linear SVM,потоки,Hulk,Benign,0.32742533011544434,213.0
+Linear SVM,потоки,Benign,Hulk,0.007579949192928121,177.0
+Linear SVM,потоки,Web (HTTP),Benign,0.07545442738129843,122.0
 MLP,потоки,Hulk,Benign,0.17370451785467234,113.0
-MLP,потоки,Web attack,Benign,16.48936170212766,93.0
-MLP,потоки,Benign,HOIC,0.0012847371513437494,30.0
-MLP,потоки,Benign,Bot,0.0011990880079208327,28.0
-MLP,потоки,SSH-BF,Benign,0.026828832051511358,6.0
+MLP,потоки,Web (HTTP),Benign,0.051952228688762855,84.0
+MLP,потоки,Benign,Web (HTTP),0.0011990880079208327,28.0
+MLP,потоки,Benign,Bot,0.0011134388644979162,26.0
+MLP,потоки,Benign,Hulk,0.00012847371513437494,3.0
+MLP,потоки,Slowloris,Benign,0.18126888217522658,3.0

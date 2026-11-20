@@ -1,31 +1,32 @@
 ﻿Алгоритм,Ошибка,Строк,из них в разделимой части,Потоков,"Доля строк истинного класса, %"
-Logistic Regression,SSH-BF → Benign,5.0,5.0,8.0,0.2288329519450801
+Logistic Regression,SSH-BF → Benign,3.0,3.0,3.0,0.13729977116704806
 Logistic Regression,Hulk → Slowloris,1.0,1.0,1.0,0.0022359359627940256
-Logistic Regression,Hulk → Benign,32.0,31.0,232.0,0.07154995080940882
+Logistic Regression,Hulk → Benign,12.0,11.0,181.0,0.026831231553528307
+Logistic Regression,GoldenEye → Hulk,1.0,1.0,1.0,0.024752475247524754
 Logistic Regression,GoldenEye → Slowloris,2.0,2.0,2.0,0.04950495049504951
 Logistic Regression,GoldenEye → Benign,1.0,1.0,1.0,0.024752475247524754
-Logistic Regression,Slowloris → Hulk,5.0,5.0,38.0,17.24137931034483
-Logistic Regression,Slowloris → Benign,9.0,8.0,1027.0,31.03448275862069
+Logistic Regression,Slowloris → Hulk,1.0,1.0,1.0,3.4482758620689653
+Logistic Regression,Slowloris → Benign,8.0,7.0,1026.0,27.586206896551722
 Logistic Regression,LOIC-HTTP → Benign,2.0,2.0,3.0,4.081632653061225
-Decision Tree,Hulk → Benign,2.0,1.0,114.0,0.004471871925588051
-Decision Tree,Slowloris → Benign,3.0,2.0,4.0,10.344827586206897
-Decision Tree,LOIC-HTTP → Benign,1.0,1.0,2.0,2.0408163265306123
-Random Forest,SSH-BF → Benign,2.0,2.0,3.0,0.09153318077803205
+Decision Tree,SSH-BF → Benign,3.0,3.0,4.0,0.13729977116704806
+Decision Tree,Hulk → Benign,1.0,0.0,113.0,0.0022359359627940256
+Decision Tree,GoldenEye → Benign,2.0,2.0,2.0,0.04950495049504951
+Decision Tree,Slowloris → Benign,2.0,1.0,2.0,6.896551724137931
+Random Forest,SSH-BF → Benign,1.0,1.0,1.0,0.045766590389016024
 Random Forest,Hulk → Benign,1.0,0.0,113.0,0.0022359359627940256
-Random Forest,Slowloris → Benign,4.0,3.0,4.0,13.793103448275861
-Random Forest,LOIC-HTTP → Benign,1.0,1.0,2.0,2.0408163265306123
-LightGBM,SSH-BF → Benign,3.0,3.0,4.0,0.13729977116704806
+Random Forest,Slowloris → Benign,1.0,0.0,1.0,3.4482758620689653
+LightGBM,SSH-BF → Benign,2.0,2.0,2.0,0.09153318077803205
 LightGBM,Hulk → Benign,1.0,0.0,113.0,0.0022359359627940256
 LightGBM,Slowloris → Benign,2.0,1.0,2.0,6.896551724137931
 Linear SVM,SSH-BF → Benign,7.0,7.0,10.0,0.3203661327231121
-Linear SVM,Hulk → Benign,24.0,23.0,713.0,0.053662463107056614
+Linear SVM,Hulk → Benign,17.0,16.0,213.0,0.038010911367498436
 Linear SVM,GoldenEye → Hulk,1.0,1.0,1.0,0.024752475247524754
 Linear SVM,GoldenEye → Slowloris,1.0,1.0,1.0,0.024752475247524754
 Linear SVM,GoldenEye → Benign,3.0,3.0,3.0,0.07425742574257425
 Linear SVM,Slowloris → Hulk,1.0,1.0,1.0,3.4482758620689653
 Linear SVM,Slowloris → Benign,8.0,7.0,1026.0,27.586206896551722
 Linear SVM,LOIC-HTTP → Benign,2.0,2.0,3.0,4.081632653061225
-MLP,SSH-BF → Benign,4.0,4.0,6.0,0.1830663615560641
+MLP,SSH-BF → Benign,2.0,2.0,2.0,0.09153318077803205
 MLP,Hulk → Benign,1.0,0.0,113.0,0.0022359359627940256
 MLP,GoldenEye → Slowloris,2.0,2.0,2.0,0.04950495049504951
 MLP,Slowloris → Benign,3.0,2.0,3.0,10.344827586206897

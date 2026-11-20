@@ -139,8 +139,16 @@ CLASS_MERGE = {
 # строки не чистятся по признакам: класс убирается из train / val / test готового разбиения (main_mask),
 # чтобы сравнение «с классом» и «без него» шло на тех же строках. Одно место для флага: разделы 7–10 берут его отсюда.
 EXCLUDED_CLASSES = ['Infilteration']
-# В многоклассовой задаче не участвуют: FTP-21 failed (мало уникальных векторов, в бинарной остаётся) и исключённые классы
-MULTICLASS_EXCLUDE = ['FTP-21 failed', *EXCLUDED_CLASSES]
+# В многоклассовой задаче не участвуют только классы, исключённые из обеих задач (правило схемы классов, п. 2: 7.1.1, ноутбук 03).
+# FTP-21 failed участвует: его векторы не совпадают ни с одним другим классом (правило, п. 3), бинарная модель на нём обучена.
+MULTICLASS_EXCLUDE = [*EXCLUDED_CLASSES]
+
+# Объединение классов только для многоклассовой задачи (правило схемы классов, п. 1: больше половины строк класса атаки имеют
+# вектор, встречающийся в другом классе атаки). 86,5 % строк Web attack имеют вектор, общий с HOIC (7.1, ноутбук 03): по признакам
+# NetFlow без содержимого HTTP-запросов HTTP-флуд HOIC и атаки на веб-приложение (перебор паролей, XSS, SQL-инъекции) неразличимы.
+# Не в CLASS_MERGE: CLASS_MERGE применяется до свёртки и разбиения, и его изменение поменяло бы разбиение (стратификация по Attack)
+# и все бинарные результаты. Здесь — переименование после multiclass_mask и свёртка повторов внутри части (common.load_multiclass_data).
+MULTICLASS_MERGE = {'DDOS attack-HOIC': 'Web attacks (HTTP)', 'Web attack': 'Web attacks (HTTP)'}
 
 
 def merge_classes(df, mapping=CLASS_MERGE):
@@ -153,9 +161,9 @@ def merge_classes(df, mapping=CLASS_MERGE):
     return df
 
 
-def multiclass_mask(df):
-    """Строки, которые участвуют в многоклассовой задаче."""
-    return ~df['Attack'].isin(MULTICLASS_EXCLUDE)
+def multiclass_mask(df, scheme='объединённая'):
+    """Строки, которые участвуют в многоклассовой задаче (scheme — ключ MULTICLASS_SCHEMES)."""
+    return ~df['Attack'].isin(MULTICLASS_SCHEMES[scheme]['exclude'])
 
 
 def main_mask(df, excluded=None):
@@ -173,6 +181,7 @@ def refresh_conflict(df, features):
 
 # Общие категории атак для кросс-датасетной проверки (раздел 9). Названия классов в датасетах не совпадают;
 # в общую категорию сведены только классы с похожим механизмом атаки, остальные остаются уникальными.
+# Это не схема классов многоклассовой задачи (MULTICLASS_SCHEMES): HOIC и веб-атаки здесь в разных категориях (DoS и Exploit).
 ATTACK_CATEGORY = {
     # NF-CSE-CIC-IDS2018-v2 (исходные названия и названия после merge_classes)
     'Benign': 'Benign',
@@ -419,21 +428,37 @@ def make_linear_preprocessor(features, min_frequency=0.001):
 # ---------------------------------------------------------------------------
 # Классы задачи: Benign первым, далее по убыванию числа потоков (сумма n) в train. Порядок задан явно, чтобы код,
 # матрицы и таблицы не зависели от порядка категорий в файле; assert_multiclass_classes сверяет список с данными.
-MULTICLASS_CLASSES = ['Benign', 'DDOS attack-HOIC', 'DoS attacks-Hulk', 'DDoS attacks-LOIC-HTTP', 'SSH-Bruteforce', 'Bot',
-                      'DoS attacks-GoldenEye', 'DDOS attack-LOIC-UDP', 'DoS attacks-Slowloris', 'Web attack']
-MULTICLASS_SHORT = {'Benign': 'Benign', 'DDOS attack-HOIC': 'HOIC', 'DoS attacks-Hulk': 'Hulk', 'DDoS attacks-LOIC-HTTP': 'LOIC-HTTP',
-                    'SSH-Bruteforce': 'SSH-BF', 'Bot': 'Bot', 'DoS attacks-GoldenEye': 'GoldenEye', 'DDOS attack-LOIC-UDP': 'LOIC-UDP',
-                    'DoS attacks-Slowloris': 'Slowloris', 'Web attack': 'Web attack'}
+# Две схемы классов: «исходная» — HOIC и Web attack раздельно, FTP-21 failed исключён (так задача была поставлена до 7.1.1;
+# на ней выполнен анализ предела разделимости 7.1); «объединённая» — по правилу схемы классов (7.1.1), основная с 7.2.
+# Схема многоклассовой задачи и категории переноса ATTACK_CATEGORY (раздел 9) — разные отображения: в ATTACK_CATEGORY HOIC и
+# веб-атаки остаются в разных категориях (DoS и Exploit) по механизму атаки, кросс-датасетная многоклассовая проверка не проводится.
+MULTICLASS_SCHEMES = {
+    'исходная': {
+        'exclude': ['FTP-21 failed', *EXCLUDED_CLASSES], 'merge': {},
+        'classes': ['Benign', 'DDOS attack-HOIC', 'DoS attacks-Hulk', 'DDoS attacks-LOIC-HTTP', 'SSH-Bruteforce', 'Bot',
+                    'DoS attacks-GoldenEye', 'DDOS attack-LOIC-UDP', 'DoS attacks-Slowloris', 'Web attack']},
+    'объединённая': {
+        'exclude': MULTICLASS_EXCLUDE, 'merge': MULTICLASS_MERGE,
+        'classes': ['Benign', 'Web attacks (HTTP)', 'DoS attacks-Hulk', 'DDoS attacks-LOIC-HTTP', 'SSH-Bruteforce', 'Bot',
+                    'FTP-21 failed', 'DoS attacks-GoldenEye', 'DDOS attack-LOIC-UDP', 'DoS attacks-Slowloris']},
+}
+MULTICLASS_CLASSES = MULTICLASS_SCHEMES['объединённая']['classes']
+MULTICLASS_SHORT = {'Benign': 'Benign', 'Web attacks (HTTP)': 'Web (HTTP)', 'DoS attacks-Hulk': 'Hulk', 'DDoS attacks-LOIC-HTTP': 'LOIC-HTTP',
+                    'SSH-Bruteforce': 'SSH-BF', 'Bot': 'Bot', 'FTP-21 failed': 'FTP-21', 'DoS attacks-GoldenEye': 'GoldenEye',
+                    'DDOS attack-LOIC-UDP': 'LOIC-UDP', 'DoS attacks-Slowloris': 'Slowloris',
+                    # классы исходной схемы (7.1 и сравнение «до / после»)
+                    'DDOS attack-HOIC': 'HOIC', 'Web attack': 'Web attack'}
 
 
-def assert_multiclass_classes(df):
-    """Классы df (после multiclass_mask) — ровно MULTICLASS_CLASSES, а порядок списка — по убыванию потоков в df."""
+def assert_multiclass_classes(df, classes=None):
+    """Классы df (после multiclass_mask) — ровно classes (по умолчанию MULTICLASS_CLASSES): Benign первым, далее по убыванию потоков."""
+    classes = MULTICLASS_CLASSES if classes is None else classes
     present = df.groupby(df['Attack'].astype(str))['n'].sum().sort_values(ascending=False)
-    assert set(present.index) == set(MULTICLASS_CLASSES), set(present.index) ^ set(MULTICLASS_CLASSES)
-    assert list(present.index) == MULTICLASS_CLASSES, list(present.index)
+    assert set(present.index) == set(classes), set(present.index) ^ set(classes)
+    assert list(present.index) == classes, list(present.index)
 
 
-def class_ceiling(df, features, weight=None):
+def class_ceiling(df, features, weight=None, classes=None):
     """Предел разделимости классов по признакам и оценка при отнесении спорных векторов к большинству.
 
     Строка df — пара «вектор + Attack» (после deduplicate), поэтому вектор, общий для k классов, занимает k строк.
@@ -468,7 +493,8 @@ def class_ceiling(df, features, weight=None):
     pairs = shared.merge(shared[['h', 'a', 'w']], on='h', suffixes=('', '_other'))
     pairs = pairs[pairs['a'] != pairs['a_other']].groupby(['a', 'a_other'])['w_other'].sum()
     rows = {}
-    for cls in [c for c in MULTICLASS_CLASSES if c in class_weight.index] + [c for c in class_weight.index if c not in MULTICLASS_CLASSES]:
+    order = MULTICLASS_CLASSES if classes is None else classes          # порядок строк таблицы: классы схемы, затем остальные
+    for cls in [c for c in order if c in class_weight.index] + [c for c in class_weight.index if c not in order]:
         total = class_weight[cls]
         hit = cells.loc[(cells['a'] == cls) & (cells['winner'] == cls), 'w'].sum()
         assigned = cells.loc[cells['winner'] == cls, 'w'].sum()

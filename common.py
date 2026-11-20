@@ -254,20 +254,56 @@ def runtime_report(notebook_file, cell_times, nb_start, top_cells=15):
 # ---------------------------------------------------------------------------
 # Многоклассовая задача (раздел 7, ноутбук 03)
 # ---------------------------------------------------------------------------
-def load_multiclass_data(sets=('A',)):
+def collapse_merged(part, features, mapping):
+    """Переименование классов mapping и свёртка повторов по паре «вектор (features) + новый класс» с суммированием n.
+
+    Строки, ставшие повторами после объединения (вектор, общий для HOIC и Web attack), сливаются в одну — первую по порядку;
+    порядок остальных строк не меняется. Возвращает (часть, число свёрнутых строк)."""
+    if not mapping:
+        return part, 0
+    out = part.copy()
+    out['Attack'] = out['Attack'].astype(str).map(lambda a: mapping.get(a, a))
+    key = pd.Series(prep.row_hash(out, features)).astype(str) + '|' + out['Attack'].to_numpy()
+    out['n'] = out['n'].groupby(key.to_numpy()).transform('sum').to_numpy()
+    keep = ~key.duplicated(keep='first').to_numpy()
+    collapsed = int((~keep).sum())
+    out = out.loc[keep].reset_index(drop=True)
+    assert out['n'].sum() == part['n'].sum()                     # потоки при свёртке не теряются
+    return out, collapsed
+
+
+def map_rows(src, dst, features):
+    """Для каждой строки dst — позиция строки src с тем же вектором признаков (features). Ответ модели зависит только от вектора,
+    поэтому предсказания, посчитанные на src, переносятся на dst без повторного вызова модели."""
+    src_hash, dst_hash = (pd.Series(prep.row_hash(frame, list(features))).astype(str) for frame in (src, dst))
+    first = pd.Series(np.arange(len(src_hash)), index=src_hash.to_numpy())
+    first = first[~first.index.duplicated(keep='first')]
+    idx = first.reindex(dst_hash.to_numpy()).to_numpy()
+    assert not np.isnan(idx.astype('float64')).any(), 'есть строки dst без вектора в src'
+    return idx.astype('int64')
+
+
+def load_multiclass_data(sets=('A',), scheme='объединённая'):
     """Данные многоклассовой задачи: те же части data/processed, строки только классов задачи (prep.multiclass_mask).
 
-    y — коды классов (индексы в prep.MULTICLASS_CLASSES), w — число потоков в строке (n). Для каждого набора признаков
+    scheme — схема классов (prep.MULTICLASS_SCHEMES): «объединённая» (основная, 7.1.1) — HOIC и Web attack сведены в
+    Web attacks (HTTP), повторы «вектор + новый класс» свёрнуты внутри каждой части с суммированием n (разбиение не меняется);
+    «исходная» — HOIC и Web attack раздельно, FTP-21 failed исключён (анализ 7.1).
+    y — коды классов (индексы в списке классов схемы), w — число потоков в строке (n). Для каждого набора признаков
     ('A' — основной, 27 признаков; 'B' — без отпечатка ОС, 25) — таблицы признаков, маски разделимых строк (вектор в части
     встречается только в одном классе; считается внутри многоклассового подмножества части) и линейное представление
     (препроцессор обучается только на train; test преобразуется отдельно — transform_linear)."""
     P = load_processed()
-    parts = {name: P[name][prep.multiclass_mask(P[name])].reset_index(drop=True) for name in ('train', 'val', 'test')}
-    prep.assert_multiclass_classes(parts['train'])
-    index = {c: i for i, c in enumerate(prep.MULTICLASS_CLASSES)}
+    cfg = prep.MULTICLASS_SCHEMES[scheme]
+    feature_sets = {'A': make_feature_sets(P['train_full'])['основной'], 'B': prep.select_features(P['train_full'], without=prep.OS_FINGERPRINT)}
+    parts, collapsed = {}, {}
+    for name in ('train', 'val', 'test'):
+        part = P[name][prep.multiclass_mask(P[name], scheme)].reset_index(drop=True)
+        parts[name], collapsed[name] = collapse_merged(part, feature_sets['A'], cfg['merge'])
+    prep.assert_multiclass_classes(parts['train'], cfg['classes'])
+    index = {c: i for i, c in enumerate(cfg['classes'])}
     y = {name: part['Attack'].astype(str).map(index).to_numpy(dtype='int64') for name, part in parts.items()}
     w = {name: part['n'].to_numpy('float64') for name, part in parts.items()}
-    feature_sets = {'A': make_feature_sets(P['train_full'])['основной'], 'B': prep.select_features(P['train_full'], without=prep.OS_FINGERPRINT)}
     views = {}
     for key in sets:
         cols = feature_sets[key]
@@ -276,4 +312,4 @@ def load_multiclass_data(sets=('A',)):
         pre = prep.make_linear_preprocessor(cols)
         linear = {'train': pre.fit_transform(X['train']), 'val': pre.transform(X['val'])}
         views[key] = SimpleNamespace(features=cols, X=X, separable=separable, linear_pre=pre, X_linear=linear)
-    return SimpleNamespace(P=P, parts=parts, y=y, w=w, views=views, classes=list(prep.MULTICLASS_CLASSES))
+    return SimpleNamespace(P=P, parts=parts, y=y, w=w, views=views, classes=list(cfg['classes']), scheme=scheme, collapsed=collapsed)
