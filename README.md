@@ -24,6 +24,7 @@
 | `cache.py` | Кеш обученных моделей, предсказаний и тяжёлых таблиц (`models/`, `results/tables/`). |
 | `cascade.py` | Двухуровневая система «обнаружение → тип атаки» (раздел 10): решающие правила, метрики с меткой «тип не определён», устойчивость порога, сохранение конфигурации (`models/system/manifest.json`) и `predict(frame)` для сервиса. |
 | `common.py` | Общие объекты ноутбуков 02–05: загрузка данных, вариант B без Infilteration, реестр финальных моделей, данные многоклассовой задачи, сводка времени выполнения. |
+| `run_pipeline.py` | Headless-запуск конвейера `01 → 05` без Jupyter: `--recompute`, `--from`, `--only`, `--timeout`, `--dry-run`; печатает время этапов, останавливается на первой ошибке и возвращает код 1. |
 
 Результаты: таблицы — `results/tables/*.csv`, рисунки — `results/figures/*.png`.
 
@@ -38,7 +39,31 @@
 
 Ноутбук 01 создаёт `data/processed/*.parquet`; ноутбуки 02–05 читают только их.
 
+## Зависимости
+
+Python 3.11.18. Точные версии библиотек — `requirements.txt`, conda-окружение с теми же версиями — `environment.yml`:
+
+```bash
+pip install -r requirements.txt
+# или
+conda env create -f environment.yml && conda activate ml-diploma
+```
+
+Версии в `requirements.txt` совпадают с таблицей «Окружение» ниже и с `versions` в `models/system/manifest.json`: при другой версии scikit-learn или LightGBM ответы моделей могут отличаться. Зависимости сервиса (`FastAPI`, `uvicorn`, `pydantic`, `pytest`, `httpx`, `psutil`) — отдельный файл `service/requirements-service.txt`.
+
 ## Порядок запуска
+
+Весь конвейер запускается одной командой без Jupyter:
+
+```bash
+python run_pipeline.py              # 01 → 05, флаг RECOMPUTE как в ноутбуках (обычно False — из кеша)
+python run_pipeline.py --recompute  # полный пересчёт: RECOMPUTE = True на время прогона
+python run_pipeline.py --from 03    # начиная с третьего этапа
+python run_pipeline.py --only 05    # один этап
+python run_pipeline.py --dry-run    # показать план, ничего не запускать
+```
+
+Скрипт выполняет ноутбуки по порядку (`nbconvert --execute --inplace`), печатает время каждого этапа и общий итог, останавливается на первой же ошибке и возвращает код 1; успешный прогон — код 0. Выходы ноутбуков сохраняются в сами файлы.
 
 Ноутбуки запускаются из корня репозитория строго по порядку: `01 → 02 → 03 → 04 → 05`. Ноутбуки не делят состояние в памяти: каждый следующий читает файлы предыдущих (`data/processed/`, `models/`, `results/tables/`).
 
