@@ -3,7 +3,7 @@
 Решающее правило системы (уровень 1 — бинарная модель, уровень 2 — классификатор типа, обученный только на атаках):
 
     s1(x) < τ1                         → норма (Benign);
-    s1(x) ≥ τ1 и max_k p2(k|x) < τ3    → атака, «тип не определён»;
+    s1(x) ≥ τ1 и max_k p2(k|x) < τ2    → атака, «тип не определён»;
     иначе                              → атака типа argmax_k p2(k|x).
 
 Коды ответов — коды классов многоклассовой схемы (0 — Benign, 1…K−1 — типы атак, prep.MULTICLASS_CLASSES); код K — «тип не
@@ -37,30 +37,30 @@ def soft_class_weights(y, power, n_classes=None):
     return np.array([base[c] for c in y]) ** power
 
 
-def system_codes(score1, tau1, proba2, classes2, tau3, unknown):
+def system_codes(score1, tau1, proba2, classes2, tau2, unknown):
     """Ответы системы в кодах схемы. score1 — оценка атаки уровня 1, proba2 — вероятности уровня 2 (строки × классы атак),
-    classes2 — код схемы для каждого столбца proba2, tau3 = 0 — без метки «тип не определён», unknown — её код."""
+    classes2 — код схемы для каждого столбца proba2, tau2 = 0 — без метки «тип не определён», unknown — её код."""
     alarm = np.asarray(score1) >= tau1
     proba2 = np.asarray(proba2, dtype='float64')
     top = proba2.argmax(axis=1)
     codes = np.asarray(classes2)[top]
-    sure = proba2[np.arange(len(top)), top] >= tau3
+    sure = proba2[np.arange(len(top)), top] >= tau2
     return np.where(~alarm, 0, np.where(sure, codes, unknown)).astype('int64')
 
 
-def single_codes(proba, tau, tau3=0.0, unknown=None, benign=0):
+def single_codes(proba, tau, tau2=0.0, unknown=None, benign=0):
     """Одиночная многоклассовая модель при сопоставимом правиле: атака при s = 1 − p(Benign) ≥ τ, тип — argmax по классам атак.
-    tau3 > 0 — справочное правило «тип не определён»: условная вероятность типа среди атак max_k p_k / s ниже tau3."""
+    tau2 > 0 — справочное правило «тип не определён»: условная вероятность типа среди атак max_k p_k / s ниже tau2."""
     proba = np.asarray(proba, dtype='float64')
     s = 1.0 - proba[:, benign]
     attack = np.delete(proba, benign, axis=1)
     attack_codes = np.delete(np.arange(proba.shape[1]), benign)
     top = attack.argmax(axis=1)
     codes = attack_codes[top]
-    if tau3 > 0:
+    if tau2 > 0:
         with np.errstate(divide='ignore', invalid='ignore'):
             conditional = np.where(s > 0, attack[np.arange(len(top)), top] / s, 0.0)
-        codes = np.where(conditional >= tau3, codes, unknown)
+        codes = np.where(conditional >= tau2, codes, unknown)
     return np.where(s >= tau, codes, benign).astype('int64')
 
 
@@ -237,13 +237,13 @@ def predict(frame, manifest_path=MANIFEST_FILE, alpha=None):
         if alarm.any():
             proba2[alarm] = l2.predict_proba(X[alarm])
         classes2 = [classes.index(c) for c in manifest['level2_classes']]
-        codes = system_codes(score, tau1, np.nan_to_num(proba2, nan=0.0), classes2, manifest['thresholds']['tau3'], unknown)
+        codes = system_codes(score, tau1, np.nan_to_num(proba2, nan=0.0), classes2, manifest['thresholds']['tau2'], unknown)
         confidence = np.where(alarm, np.nan_to_num(proba2, nan=0.0).max(axis=1), np.nan)
     else:
         model = models['single']
         proba = model.predict_proba(X)
         score = 1.0 - proba[:, 0]
-        codes = single_codes(proba, tau1, manifest['thresholds']['tau3'], unknown)
+        codes = single_codes(proba, tau1, manifest['thresholds']['tau2'], unknown)
         confidence = np.where(codes != 0, max_conditional(proba), np.nan)
     names = np.array([*classes, UNKNOWN_LABEL], dtype=object)
     return pd.DataFrame({

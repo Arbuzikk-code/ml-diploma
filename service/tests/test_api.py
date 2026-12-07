@@ -28,7 +28,7 @@ def test_health(client):
 def test_model_summary(client, model):
     body = client.get('/model').json()
     assert body['architecture'] == 'system' and body['features'] == model.manifest['features']
-    assert body['tau3'] == model.manifest['thresholds']['tau3'] and set(body['tau1']) == {'0.001', '0.0001'}
+    assert body['tau2'] == model.manifest['thresholds']['tau2'] and set(body['tau1']) == {'0.001', '0.0001'}
     assert body['classes'] == model.manifest['classes'] and 'sklearn' in body['versions']
 
 

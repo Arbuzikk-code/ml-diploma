@@ -15,5 +15,6 @@ models/
 .pytest_cache/
 .pytest_tmp/
 pytest-cache-files-*/
-thesis/_work/
-thesis/backups/
+thesis
+.dsh
+scripts

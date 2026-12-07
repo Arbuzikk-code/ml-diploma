@@ -159,7 +159,7 @@ class Evaluator:
         entry = self.cache.entry(parts, name)
         tag = 'pred_' + data_fingerprint(X_val)[:12]
         meta = entry.meta
-        if (self.cache.is_hit(entry, need_model=False) and entry.arrays_path(tag).exists() and tag in meta['predict']
+        if (self.cache.is_hit(entry, need_model=cache_model) and entry.arrays_path(tag).exists() and tag in meta['predict']
                 and (not train_metrics or 'train_f1' in meta)):
             y_pred, y_score = self._load_predictions(entry, tag)
             train_f1 = meta['train_f1'] if train_metrics else np.nan
@@ -399,7 +399,7 @@ class MulticlassEvaluator:
         entry = self.cache.entry(parts, name)
         tag = 'pred_' + data_fingerprint(X_val)[:12]
         meta = entry.meta
-        if self.cache.is_hit(entry, need_model=False) and entry.arrays_path(tag).exists() and tag in meta['predict']:
+        if self.cache.is_hit(entry, need_model=cache_model) and entry.arrays_path(tag).exists() and tag in meta['predict']:
             y_pred, scores = self._load(entry, tag)
             return self._record(None, name, y_pred, scores, meta['fit_seconds'], meta['predict'][tag], info, params=meta['params'],
                                 loader=entry.load_model if entry.model_path.exists() else None)

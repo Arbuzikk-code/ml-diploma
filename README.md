@@ -76,7 +76,7 @@ python run_pipeline.py --dry-run    # показать план, ничего н
 
 ## Сервис классификатора
 
-Пакет `service/nids_service` — программная реализация системы, выбранной в разделе 10 (кандидат C1): уровень 1 — бинарный LightGBM (оценка атаки s₁ и порог τ₁), уровень 2 — Random Forest, обученный только на атаках (тип и порог уверенности τ₃). Модели не переобучаются: сервис читает `models/system/manifest.json` и файлы моделей, а логику не дублирует — подготовка признаков `preprocessing.prepare_features`, решающее правило `cascade.predict` (модули корня репозитория).
+Пакет `service/nids_service` — программная реализация системы, выбранной в разделе 10 (кандидат C1): уровень 1 — бинарный LightGBM (оценка атаки s₁ и порог τ₁), уровень 2 — Random Forest, обученный только на атаках (тип и порог уверенности τ₂). Модели не переобучаются: сервис читает `models/system/manifest.json` и файлы моделей, а логику не дублирует — подготовка признаков `preprocessing.prepare_features`, решающее правило `cascade.predict` (модули корня репозитория).
 
 Установка (Python 3.11.18; версии библиотек — как в `manifest["versions"]`):
 
@@ -142,7 +142,7 @@ python -m nids_service calibrate benign.parquet --alpha 0.001 --weight-col n -o 
 python -m nids_service info
 ```
 
-Команды запускаются из каталога `service/`; из корня репозитория — с `PYTHONPATH=service`. Вход — csv, parquet или jsonl, выход — jsonl, csv или parquet; файлы читаются и пишутся пачками (`--batch-size`, по умолчанию 100 000 записей). `info` печатает сводку конфигурации: архитектуру, признаки, классы, α, τ₁, τ₃, версии.
+Команды запускаются из каталога `service/`; из корня репозитория — с `PYTHONPATH=service`. Вход — csv, parquet или jsonl, выход — jsonl, csv или parquet; файлы читаются и пишутся пачками (`--batch-size`, по умолчанию 100 000 записей). `info` печатает сводку конфигурации: архитектуру, признаки, классы, α, τ₁, τ₂, версии.
 
 ### HTTP API
 
@@ -189,7 +189,7 @@ flowchart LR
   CORE --> SCHEMA["schema.py<br/>обязательные признаки, сквозные поля,<br/>проверки записей"]
   SCHEMA --> PREP["preprocessing.prepare_features<br/>типы · l7_family · clean_columns · model_frame"]
   PREP --> CASCADE["cascade.predict"]
-  MAN["models/system/manifest.json<br/>classes · features · tau1 · tau3"] --> CASCADE
+  MAN["models/system/manifest.json<br/>classes · features · tau1 · tau2"] --> CASCADE
   MAN --> SCHEMA
   CASCADE --> L1["level1.joblib<br/>LightGBM: s1(x)"]
   CASCADE --> L2["level2.joblib<br/>RandomForest: p2(k|x)"]

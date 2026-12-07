@@ -62,14 +62,14 @@ def load_model(manifest_path=None):
 
 
 def model_summary(manifest_path=None):
-    """Сводка конфигурации для /model и `info`: архитектура, признаки, классы, α, τ1, τ3, версии."""
+    """Сводка конфигурации для /model и `info`: архитектура, признаки, классы, α, τ1, τ2, версии."""
     m = load_model(manifest_path)
     man = m.manifest
     return {'model_version': m.version, 'manifest': str(m.path), 'architecture': man['architecture'], 'candidate': man.get('candidate'),
             'description': man.get('description'), 'features': man['features'], 'classes': man['classes'],
             'level2_classes': man.get('level2_classes'), 'unknown_label': man['unknown_label'],
             'alpha_main': man['alpha_main'], 'alpha_strict': man.get('alpha_strict'),
-            'tau1': man['thresholds']['tau1'], 'tau3': man['thresholds']['tau3'], 'threshold_unit': man['thresholds'].get('unit'),
+            'tau1': man['thresholds']['tau1'], 'tau2': man['thresholds']['tau2'], 'threshold_unit': man['thresholds'].get('unit'),
             'preprocessing': man.get('preprocessing'), 'calibration': man.get('calibration'),
             'versions': man.get('versions'), 'installed_versions': installed_versions(man.get('versions', {})),
             'version_mismatch': {k: list(v) for k, v in m.version_mismatch.items()},
